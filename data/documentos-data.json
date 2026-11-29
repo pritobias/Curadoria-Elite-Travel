@@ -1,5 +1,5 @@
 {
-  "updatedAt": "28/11/2026, 14:23:02",
+  "updatedAt": "29/11/2026, 14:26:48",
   "monitoring": {
     "enabled": true,
     "frequency": "daily",
@@ -93,8 +93,8 @@
           "url": "https://www.auswaertiges-amt.de/en/visa-service"
         }
       ],
-      "lastChecked": "28/11/2026, 14:22:49",
-      "lastAutomaticUpdate": "28/11/2026, 14:22:49",
+      "lastChecked": "29/11/2026, 14:26:44",
+      "lastAutomaticUpdate": "29/11/2026, 14:26:44",
       "origin": "extracted"
     },
     {
@@ -972,8 +972,8 @@
           "url": "https://travel.state.gov/"
         }
       ],
-      "lastChecked": "28/11/2026, 14:22:50",
-      "lastAutomaticUpdate": "28/11/2026, 14:22:50",
+      "lastChecked": "29/11/2026, 14:26:45",
+      "lastAutomaticUpdate": "29/11/2026, 14:26:45",
       "origin": "extracted"
     },
     {
@@ -1099,8 +1099,8 @@
           "url": "https://france-visas.gouv.fr/"
         }
       ],
-      "lastChecked": "28/11/2026, 14:23:02",
-      "lastAutomaticUpdate": "28/11/2026, 14:23:02",
+      "lastChecked": "29/11/2026, 14:26:48",
+      "lastAutomaticUpdate": "29/11/2026, 14:26:48",
       "origin": "extracted"
     },
     {
