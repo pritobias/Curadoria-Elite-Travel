@@ -1724,7 +1724,17 @@
         font-size:13.5px;
       }
     }
-  </style>
+  
+    /* Capas originais: dois quadrinhos independentes por material. */
+    .cities-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr));}
+    .city-pair{display:grid;grid-template-columns:minmax(0, 0.72fr) minmax(0,1fr);gap:10px;align-items:stretch;min-width:0;}
+    .city-pair .city-card{min-width:0;}
+    .city-cover{display:flex;align-items:center;justify-content:center;min-width:0;overflow:hidden;padding:8px;border:1px solid rgba(255,255,255,.08);border-radius:16px;background:rgba(6,6,6,.92);}
+    .city-cover img{display:block;width:100%;height:auto;max-height:300px;object-fit:contain;}
+    .city-cover-status{font-size:12px;color:#aaa;text-align:center;}
+    @media(max-width:480px){.city-pair{grid-template-columns:minmax(0, .65fr) minmax(0,1fr);gap:6px}.city-pair .city-card{padding:12px}.city-cover{padding:4px}}
+
+</style>
 </head>
 <body>
 
@@ -3508,6 +3518,60 @@
     openCart();
   }
 
+  // Renderiza somente a primeira página; não altera o fluxo de compra.
+  const coverCache = new Map();
+  let coverLibrary;
+  let coverQueue = Promise.resolve();
+  function loadCoverLibrary(){
+    if (!coverLibrary) coverLibrary = import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs').then(lib => {
+      lib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+      return lib;
+    }).catch(err => { coverLibrary = null; throw err; });
+    return coverLibrary;
+  }
+  function coverImage(url){
+    if (coverCache.has(url)) return coverCache.get(url);
+    const job = coverQueue.then(async () => {
+      const lib = await loadCoverLibrary();
+      const task = lib.getDocument({url, disableAutoFetch:true, disableStream:true, isEvalSupported:false});
+      try {
+        const pdf = await task.promise;
+        const page = await pdf.getPage(1);
+        const base = page.getViewport({scale:1});
+        const viewport = page.getViewport({scale:Math.min(480/base.width,680/base.height)});
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+        await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+        return canvas.toDataURL('image/jpeg',.86);
+      } finally { await task.destroy(); }
+    });
+    coverQueue = job.catch(() => {});
+    coverCache.set(url,job);
+    job.catch(() => coverCache.delete(url));
+    return job;
+  }
+  const coverObserver = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(entries => {
+    entries.forEach(entry => { if(entry.isIntersecting){coverObserver.unobserve(entry.target);entry.target.loadCover();} });
+  }, {rootMargin:'100px'}) : null;
+  function makeCityCover(item, cityLabel){
+    const cover = document.createElement('div');
+    cover.className = 'city-cover';
+    const status = document.createElement('span');
+    status.className = 'city-cover-status'; status.textContent = 'Carregando capa…';
+    cover.appendChild(status);
+    cover.loadCover = async () => {
+      if (!cover.isConnected) return;
+      try {
+        if (!item.pdf_url) throw new Error('PDF indisponível');
+        const src = await coverImage(item.pdf_url);
+        if (!cover.isConnected) return;
+        const img = document.createElement('img'); img.alt = 'Capa de ' + cityLabel; img.src = src;
+        cover.replaceChildren(img);
+      } catch(err){status.textContent = 'Capa indisponível'; console.warn('Falha ao carregar capa',err);}
+    };
+    return cover;
+  }
+
   function renderCities(){
     const grid = document.getElementById("cities-grid");
     const empty = document.getElementById("empty-state");
@@ -3517,6 +3581,7 @@
 
     if (!grid) return;
 
+    if (coverObserver) coverObserver.disconnect();
     const total = filteredCities.length;
 
     if (citiesCount) citiesCount.innerText = total + (total === 1 ? " cidade" : " cidades");
@@ -3583,7 +3648,12 @@
         addToCartAndOpenCart(currentCategory, cityLabel);
       });
 
-      grid.appendChild(div);
+      const pair = document.createElement('div');
+      pair.className = 'city-pair';
+      const cover = makeCityCover(item, cityLabel);
+      pair.append(cover, div);
+      grid.appendChild(pair);
+      if (coverObserver) coverObserver.observe(cover); else cover.loadCover();
     });
 
     if (btnMore){
