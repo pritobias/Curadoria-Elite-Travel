@@ -1080,6 +1080,15 @@ textarea {
   white-space: nowrap;
 }
 
+/* CAPA — Sugestões de Compras: título longo, dentro das margens. */
+.tourism-cover .cover-heading.cover-heading-shopping {
+  left: 43px;
+  right: 43px;
+  font-size: 32px;
+  letter-spacing: -0.8px;
+  text-align: center;
+}
+
 .tourism-cover .cover-rule {
   position: absolute;
   top: 185px;
@@ -2055,7 +2064,7 @@ function renderTourismCover(p) {
     : '<div class="cover-photo-pending">Fotografia da capa pendente</div>';
 
   return '<div class="cover-brand-top">' + logo() + '</div>' +
-    '<h1 class="cover-heading">' + (p.category==='Endereços para Compras'?'SUGESTÕES DE COMPRAS':p.category==='Vida Noturna'?NIGHTLIFE_COVER_TITLE:p.category==='Gastronomia'?'GASTRONOMIA':'ATRAÇÕES TURÍSTICAS') + '</h1>' +
+    '<h1 class="cover-heading' + (p.category==='Endereços para Compras'?' cover-heading-shopping':'') + '">' + (p.category==='Endereços para Compras'?'SUGESTÕES DE COMPRAS':p.category==='Vida Noturna'?NIGHTLIFE_COVER_TITLE:p.category==='Gastronomia'?'GASTRONOMIA':'ATRAÇÕES TURÍSTICAS') + '</h1>' +
     '<div class="cover-rule" aria-hidden="true"></div>' +
     '<p class="cover-description">' + description + '</p>' +
     photo +
