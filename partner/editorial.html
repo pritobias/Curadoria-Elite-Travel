@@ -1665,6 +1665,23 @@ textarea {
 .cg-intro-page .cg-introtext p{font:13px/1.34 Arial,sans-serif;margin:0 0 5px;white-space:normal;}
 .cg-intro-page .cg-page{left:62px;bottom:30px;font:12px Arial,sans-serif;}
 
+/* City Guide — página 3: Index */
+.cg-index-page .cg-section{left:60px;top:38px;font:16px/2.6 Georgia,serif;}
+.cg-index-page .cg-section span{font:18px Arial,sans-serif;position:relative;}
+.cg-index-page .cg-section span::before{content:"";position:absolute;right:calc(100% + 12px);top:50%;width:60px;border-top:1px solid #999;}
+.cg-index-page .cg-brand{margin:10px auto 0;}
+.cg-index-page .cg-index-left{position:absolute;left:60px;top:152px;width:220px;}
+.cg-index-page .cg-index-left h1{font:normal 38px/1.26 Georgia,serif;margin:0 0 24px;}
+.cg-index-page .cg-index-left p{font:12px/1.38 Arial,sans-serif;border-left:1px solid #aaa;padding-left:22px;margin:0;}
+.cg-index-page>.cg-photo{position:absolute;left:0;bottom:0;width:50%;height:42%;}
+.cg-index-page .cg-index-list{position:absolute;left:57.6%;right:9%;top:153px;bottom:55px;display:grid;grid-template-rows:repeat(4,1fr);gap:8px;}
+.cg-index-page .cg-index-list h2{font:normal 19px/1.2 Georgia,serif;background:#211b18;color:white;text-align:center;margin:0 0 5px;width:82%;padding:3px 0;}
+.cg-index-page .cg-index-detail{display:grid;grid-template-columns:82% 1fr;gap:10px;align-items:center;}
+.cg-index-page .cg-index-detail p{font:12px/1.48 Arial,sans-serif;margin:0;}
+.cg-index-page .cg-index-numbers{font:12px/1.55 Arial,sans-serif;text-align:center;}
+.cg-index-page .cg-page{left:60px;bottom:28px;color:white;font:14px Arial,sans-serif;text-shadow:0 1px 3px #333;}
+
+
 </style>
  </head>
  <body>
@@ -2342,7 +2359,20 @@ function cityRender(p){
    '<h2>'+e(cityIntroLead)+'</h2>'+cityIntroParagraphs.map(text=>'<p>'+e(text)+'</p>').join('')+
    '</div></div>';
  }
- else if(n===2){body=head+'<div class="cg-indexgrid"><div><h1>Aqui, cada detalhe foi pensado para você.</h1><p>Descubra o charme singular desta cidade através de um olhar que prioriza seus desejos.</p>'+photo()+'</div><div class="cg-indexgroups">'+groups+'</div></div>'}
+ else if(n===2){
+  cls='cg-index-page';
+  const indexSections=[
+   ['Panorama da Cidade','Um convite para sentir o pulsar das ruas, a história que respira em cada esquina e o espírito único que torna este destino tão cativante.', ['04','05','06']],
+   ['Pontos Turísticos','Lugares que emocionam, impressionam e ficam guardados na memória. Deixe-se levar pela magia que só esta cidade sabe oferecer.', ['07','08','09','10']],
+   ['Gastronomia','De experiências gastronômicas refinadas a cantinhos aconchegantes que só os locais conhecem, nossa curadoria une paladares e memórias.', ['14','15','16','17']],
+   ['Destinos ao Redor','Pequenas escapadas que prometem grandes histórias: inspire-se em destinos surpreendentes bem próximos de você.', ['18','19','20','21']]
+  ];
+  body='<div class="cg-section"><b>City Guide</b><br><span>Index</span></div>'+brand+
+   '<div class="cg-index-left"><h1>Aqui, cada<br>detalhe foi<br>pensado para<br>você.</h1><p>Descubra o charme singular desta cidade através de um olhar que prioriza seus desejos. Aqui, cada sugestão é pensada para transformar sua experiência em uma memória verdadeiramente pessoal e inesquecível.</p></div>'+photo()+
+   '<div class="cg-index-list">'+indexSections.map(([title,description,numbers])=>
+    '<section><h2>'+e(title)+'</h2><div class="cg-index-detail"><p>'+e(description)+'</p><div class="cg-index-numbers">'+numbers.join('<br>')+'</div></div></section>'
+   ).join('')+'</div>';
+ }
  else if(n===4){body=head+'<h2>Nesta seção, revelamos a alma de '+e(p.city)+'</h2><div class="cg-info">'+cityInfo.map((f,i)=>'<p><b>'+e(f)+': </b>'+v('info'+i,'Pendente')+'</p>').join('')+'</div><h3>CLIMA E TEMPERATURA ANUAL (MÉDIAS)</h3><table class="cg-climate"><tr><th>Mês</th>'+cityMonths.map(m=>'<th>'+m+'</th>').join('')+'</tr>'+['Máx. °C','Mín. °C','Chuva mm'].map((x,i)=>'<tr><th>'+x+'</th>'+cityMonths.map((m,j)=>'<td>'+v('cl'+i+'_'+j,'—')+'</td>').join('')+'</tr>').join('')+'</table>'}
  else if(n===5){body=head+'<h1 class="cg-darktitle">Um Toque de Atenção para sua Jornada</h1><div class="cg-copy">'+e(cityTips).replace(/\n/g,'<br>')+'<p>Este material foi produzido em '+e(p.year)+' e está sujeito a atualizações conforme mudanças ocorram.</p></div><div class="cg-wide">'+photo()+'</div>'}
  else if(cityCards(n)){cls='cg-cards';body='<div class="cg-cardgrid">'+Array.from({length:4},(_,i)=>'<article>'+photo('photo'+i)+'<h3>'+v('card'+i+'_0','Indicação '+((n<10?n-7:n-14)*4+i+1))+'</h3>'+cityCardFields(n).slice(1).map((f,j)=>'<p><b>'+e(f)+': </b>'+v('card'+i+'_'+(j+1),'Pendente')+'</p>').join('')+'</article>').join('')+'</div>'}
