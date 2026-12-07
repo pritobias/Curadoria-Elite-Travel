@@ -1682,6 +1682,15 @@ textarea {
 .cg-index-page .cg-page{left:60px;bottom:28px;color:white;font:14px Arial,sans-serif;text-shadow:0 1px 3px #333;}
 
 
+
+/* CITY GUIDE — Página 22: encerramento */
+.cg-closing-page .cg-closing-text{position:absolute;top:8px;left:62px;width:224px;}
+.cg-closing-page .cg-closing-lead{font:bold italic 25px/1.40 Georgia,serif;margin:0 0 10px;}
+.cg-closing-page .cg-closing-message{font:normal 22px/1.42 Georgia,serif;margin:0 0 12px;}
+.cg-closing-page .cg-closing-thanks{font:12px/1.38 Arial,sans-serif;border-left:1px solid #aaa;padding-left:17px;margin:0;width:190px;box-sizing:border-box;}
+.cg-closing-page > .cg-photo{position:absolute;top:0;right:0;width:46%;height:93%;object-fit:cover;}
+.cg-closing-page .cg-page{left:62px;bottom:30px;font-size:13px;color:#777;}
+
 </style>
  </head>
  <body>
@@ -2329,7 +2338,11 @@ const cityIntroParagraphs=[
   "Combinamos rigor técnico e sensibilidade para selecionar informações que realmente importam, garantindo que seu tempo seja aproveitado com leveza e confiança. Este guia não é apenas um material de apoio; é um companheiro de viagem, criado para que você se sinta seguro, inspirado e profundamente encantado por cada passo dessa aventura.",
   "Agora, respire fundo e embarque conosco. O mundo espera por você — e estamos aqui para iluminar o caminho."
 ];
-const cityClosing="É um prazer imenso apresentar a você este trabalho, feito com dedicação e carinho para transformar seus dias em histórias inesquecíveis. Cada página foi pensada não apenas para informar, mas para inspirar; não só para guiar, mas para encantar. Que estas palavras sejam o começo de uma jornada tão especial quanto foi elaborá-las para você. Agradeço sua confiança e parceria nessa aventura! Que nossos caminhos se cruzem novamente nas próximas páginas e destinos. Page 22";
+const cityClosing = [
+  'É um prazer imenso apresentar a você este trabalho, feito com dedicação e carinho para transformar seus dias em histórias inesquecíveis.',
+  'Cada página foi pensada não apenas para informar, mas para inspirar; não só para guiar, mas para encantar. Que estas palavras sejam o começo de uma jornada tão especial quanto foi elaborá-las para você.',
+  'Agradeço sua confiança e parceria nessa aventura! Que nossos caminhos se cruzem novamente nas próximas páginas e destinos.'
+];
 const cityTips="Em um mundo dinâmico, horários, valores e funcionamentos podem mudar. Recomendamos contatar o estabelecimento antes de sua visita para confirmar disponibilidade e realizar reservas — garantindo tranquilidade em cada experiência. Fique atento também a regras locais que possam influenciar o acesso a pontos turísticos ou atividades, sempre pensadas para sua segurança e bem-estar. Lembre-se: vistos e vacinas são de sua responsabilidade. Consulte sempre embaixadas e fontes oficiais antes do embarque para evitar imprevistos.";
 function isCity(p){return p?.category==='City Guide'}
 function pageCount(){return isCity(current())?cityPages.length:types.length}
@@ -2377,7 +2390,13 @@ function cityRender(p){
  else if(n===5){body=head+'<h1 class="cg-darktitle">Um Toque de Atenção para sua Jornada</h1><div class="cg-copy">'+e(cityTips).replace(/\n/g,'<br>')+'<p>Este material foi produzido em '+e(p.year)+' e está sujeito a atualizações conforme mudanças ocorram.</p></div><div class="cg-wide">'+photo()+'</div>'}
  else if(cityCards(n)){cls='cg-cards';body='<div class="cg-cardgrid">'+Array.from({length:4},(_,i)=>'<article>'+photo('photo'+i)+'<h3>'+v('card'+i+'_0','Indicação '+((n<10?n-7:n-14)*4+i+1))+'</h3>'+cityCardFields(n).slice(1).map((f,j)=>'<p><b>'+e(f)+': </b>'+v('card'+i+'_'+(j+1),'Pendente')+'</p>').join('')+'</article>').join('')+'</div>'}
  else if([3,6,13,17].includes(n)){cls='cg-opening';body=photo()+'<div class="cg-openinglabel">CITY GUIDE<br><b>'+e(cityPages[n])+'</b></div><h1>'+v('title',p.city+' — '+cityPages[n])+'</h1><div class="cg-openingcopy"><b>'+v('subtitle')+'</b><p>'+v('body','Texto de apresentação pendente.')+'</p></div>'}
- else if(n===21){body='<div class="cg-closegrid"><div>'+e(cityClosing).replace(/\n/g,'<br>')+'</div>'+photo()+'</div>'}
+ else if(n===21){
+  cls='cg-closing-page';
+  body='<div class="cg-closing-text">'+
+   '<p class="cg-closing-lead">'+e(cityClosing[0])+'</p>'+
+   '<p class="cg-closing-message">'+e(cityClosing[1])+'</p>'+
+   '<p class="cg-closing-thanks">'+e(cityClosing[2])+'</p></div>'+photo();
+ }
  else if(n===22){cls='cg-back';body=photo()+brand+'<div class="cg-backbox"><p>“Porque acreditamos que o seu mundo merece ser bem indicado, seguimos adiante — transformando viagens em sonhos e destinos em experiências inesquecíveis.”</p><b>By Curadoria Elite Travel</b><p>curadoriaelitetravel@gmail.com<br>www.instagram.com/curadoriaelitetravel<br>www.linkedin.com/company/curadoria-elite-travel<br>www.curadoriaelitetravel.com</p></div>'}
  else{body=head+'<h1 class="cg-darktitle">'+v('title',cityPages[n])+'</h1><div class="cg-copy"><b>'+v('subtitle')+'</b><p>'+v('body','Texto de apresentação pendente.')+'</p></div><div class="cg-wide">'+photo()+(d.distance?'<b>'+v('distance')+'</b>':'')+'</div>'}
  $('sheetContainer').innerHTML='<div class="sheet cg-sheet '+cls+'">'+body+(n>0&&n<22?'<div class="cg-page">Page '+String(n+1).padStart(2,'0')+'</div>':'')+'</div>';renderMini();
