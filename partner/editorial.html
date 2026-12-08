@@ -2103,10 +2103,17 @@ const loadedModels=new Set();
 let modelBusy=false;
 async function requireEditorialOwner(){
   if(!editorialDb)throw new Error('Não foi possível carregar a conexão com o Supabase.');
+  const session=await editorialDb.auth.getSession();
+  if(session.error)throw new Error('Falha ao recuperar sessão: '+session.error.message);
+  if(!session.data?.session)throw new Error('Sessão administrativa não encontrada neste navegador.');
   const {data,error}=await editorialDb.auth.getUser();
-  if(error||!data.user)throw new Error('Entre na sua conta administrativa da Curadoria no mesmo navegador e tente novamente.');
-  const check=await editorialDb.from('cet_admin_users').select('user_id').eq('user_id',data.user.id).eq('is_active',true).eq('admin_role','owner').maybeSingle();
-  if(check.error||!check.data)throw new Error('A conta atual não tem permissão de proprietária para salvar modelos.');
+  if(error)throw new Error('Falha ao validar login: '+error.message);
+  if(!data?.user)throw new Error('Login não identificado.');
+  const check=await editorialDb.from('cet_admin_users').select('user_id,admin_role,is_active').eq('user_id',data.user.id).maybeSingle();
+  if(check.error)throw new Error('Falha na consulta administrativa ('+(check.error.code||'sem código')+'): '+check.error.message);
+  if(!check.data)throw new Error('A sessão está ativa, mas não foi encontrado um cadastro administrativo visível para esta conta.');
+  if(check.data.admin_role!=='owner'||check.data.is_active!==true)throw new Error('Cadastro administrativo encontrado, mas sem perfil owner ativo.');
+  return data.user;
 }
 function modelKey(category){return templateKeys[modelCategories.indexOf(category)];}
 function setModelBusy(value){modelBusy=value;for(const id of ['saveModel','saveModelContext','editModel','materialFromModel'])$(id).disabled=value;}
@@ -2141,12 +2148,13 @@ async function persistModel(){
   setModelBusy(true);$('status').textContent='Salvando modelo no Supabase…';
   try{
     await requireEditorialOwner();
-    if(!loadedModels.has(category))throw new Error('Reabra o modelo antes de salvar para verificar a versão existente.');
-    const content=await encodeModel(snapshot,key);
     const previous=await editorialDb.from('editorial_templates').select('revision').eq('template_key',key).maybeSingle();
     if(previous.error)throw previous.error;
+    if(!loadedModels.has(category)&&previous.data)throw new Error('Existe um modelo salvo que ainda não foi recuperado. Reabra o modelo antes de salvar para evitar sobrescrever a versão existente.');
+    const content=await encodeModel(snapshot,key);
     const result=await editorialDb.from('editorial_templates').upsert({template_key:key,name:category,category,content,revision:(previous.data?.revision||0)+1,updated_at:new Date().toISOString()},{onConflict:'template_key'}).select('id,revision').single();
     if(result.error||!result.data)throw result.error||new Error('Salvamento não confirmado.');
+    loadedModels.add(category);
     $('status').textContent='Modelo salvo no Supabase · revisão '+result.data.revision;
     modal('Modelo salvo','A versão capturada ao clicar em Salvar modelo foi armazenada com suas fotografias.');
   }catch(error){$('status').textContent='Modelo não salvo no Supabase';modal('Não foi possível salvar',error.message||String(error));}
@@ -2164,11 +2172,18 @@ async function openModel(category){
       if(result.error)throw result.error;
       const model=result.data?await decodeModel(result.data.content,key):create('','',category,'');
       if(!model||model.category!==category||!Array.isArray(model.entries))throw new Error('Modelo armazenado incompatível.');
-      modelDrafts.set(category,model);loadedModels.add(category);
+      if(result.data&&modelDrafts.has(category)&&!window.confirm('Existe uma versão salva no Supabase. Carregar essa versão substituirá as alterações locais deste modelo. Continuar?'))throw new Error('Versão remota não carregada; alterações locais preservadas.');
+      if(result.data||!modelDrafts.has(category))modelDrafts.set(category,model);
+      loadedModels.add(category);
     }
     activeModel=modelDrafts.get(category);page=0;selected=0;show('model');
     $('status').textContent='Modelo aberto · use Salvar modelo para guardar alterações';
-  }catch(error){modal('Não foi possível abrir o modelo',error.message||String(error));}
+  }catch(error){
+    if(!modelDrafts.has(category))modelDrafts.set(category,create('','',category,''));
+    activeModel=modelDrafts.get(category);page=0;selected=0;show('model');
+    $('status').textContent='Modelo local · conexão não confirmada';
+    modal('Modelo aberto localmente','O modelo foi aberto, mas o acesso ao Supabase não foi confirmado. O salvamento continua protegido. Detalhe: '+(error.message||String(error)));
+  }
   finally{setModelBusy(false);}
 }
 function listModels(){
