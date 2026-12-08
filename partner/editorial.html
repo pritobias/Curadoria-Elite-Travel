@@ -1739,6 +1739,7 @@ textarea {
    <div class="status" id="status">
     Dados locais deste navegador
    </div>
+   <button class="btn dark" id="editorialAccount" type="button">Conta · Entrar</button>
    <button class="btn dark" id="preview">
     Pré-visualizar
    </button>
@@ -1746,6 +1747,19 @@ textarea {
     Imprimir teste
    </button>
   </header>
+  <style>#editorialLogin [hidden]{display:none!important}</style>
+  <dialog id="editorialLogin" style="width:min(420px,90vw);padding:24px;border:1px solid #c5a45e;border-radius:10px;background:white;color:#222">
+   <h2>Acesso administrativo</h2>
+   <p id="editorialIdentity" style="overflow-wrap:anywhere"></p>
+   <form id="editorialLoginForm" style="display:grid;gap:12px">
+    <label>E-mail <input id="editorialEmail" type="email" autocomplete="username" required style="width:100%"></label>
+    <label>Senha <input id="editorialPassword" type="password" autocomplete="current-password" required style="width:100%"></label>
+    <button class="btn gold" type="submit" id="editorialSignIn">Entrar</button>
+   </form>
+   <p id="editorialLoginMessage" role="status" style="overflow-wrap:anywhere"></p>
+   <button type="button" id="editorialSignOut" hidden>Sair da conta</button>
+   <button type="button" id="editorialCloseLogin">Fechar</button>
+  </dialog>
   <div class="layout">
    <nav class="rail">
     <button class="active" data-section="library">
@@ -2097,7 +2111,7 @@ const modelCategories=['Atrações Turísticas','Gastronomia','Vida Noturna','En
 const modelDrafts=new Map();
 let activeModel=null;
 // ===== V59 — armazenamento privado dos modelos =====
-const editorialDb=window.supabase?.createClient('https://lnyoqoezezisakghtmim.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxueW9xb2V6ZXppc2FrZ2h0bWltIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQxNjI4OTMsImV4cCI6MjA3OTczODg5M30.Nn9ZPRXeJlvCGJ2kXQ3XBvT743pQn2VIXEsT9pexqnA');
+const editorialDb=window.supabase?.createClient('https://lnyoqoezezisakghtmim.supabase.co', 'sb_publishable_7NB9Y784asZcGohMBz1ePA_ZDYhwEqf');
 const templateKeys=['atracoes-turisticas','gastronomia','vida-noturna','enderecos-para-compras','sugestoes-de-presentes','city-guide'];
 const loadedModels=new Set();
 let modelBusy=false;
@@ -2608,6 +2622,50 @@ $('saveModel').onclick=persistModel;
 $('saveModelContext').onclick=persistModel;
 $('materialFromModel').onclick=()=>{if(!activeModel)return;$('newCategory').value=activeModel.category;$('newCity').value='';$('newCountry').value='';show('new')};
 $('createProject').onclick=()=>{const city=$('newCity').value.trim(),country=$('newCountry').value.trim(),year=$('newYear').value.trim(),category=$('newCategory').value;if(!city||!country||!/^(20\d\d)$/.test(year))return modal('Dados incompletos','Informe cidade, país e um ano válido entre 2000 e 2099.');const p=create(city,country,category,year);activeModel=null;projects.unshift(p);activeId=p.id;page=0;selected=0;save();show('editor')};$('prevAttraction').onclick=()=>{selected=(selected+11)%12;page=5+Math.floor(selected/3);show('editor')};$('nextAttraction').onclick=()=>{selected=(selected+1)%12;page=5+Math.floor(selected/3);show('editor')};$('prevPage').onclick=()=>{page=(page+pageCount()-1)%pageCount();selected=Math.max(0,(page-5)*3);closePdf();navigatePage()};$('nextPage').onclick=()=>{page=(page+1)%pageCount();selected=Math.max(0,(page-5)*3);closePdf();navigatePage()};['name','description','address','site','ticket'].forEach(f=>$(f).oninput=()=>{const p=current();if(!p)return;editableEntry(p,selected)[f]=$(f).value;$('count').textContent=editableEntry(p,selected).description.length+' / '+limit;$('count').className=editableEntry(p,selected).description.length>limit?'warning':'';save();render()});$('photo').onchange=()=>{const entry=editableEntry(current(),selected);filePhoto($('photo'),v=>entry.photo=v)};addPastePhoto($('photo'),()=>{const entry=editableEntry(current(),selected);return v=>entry.photo=v});$('clearPhoto').onclick=()=>{{const p=current();editableEntry(p,selected).photo=''};$('photo').value='';save();editFields();render()};$('pdfFile').onchange=()=>{closePdf();const f=$('pdfFile').files[0];if(!f)return;if(f.type!=='application/pdf')return modal('Formato inválido','Selecione um PDF.');pdfUrl=URL.createObjectURL(f);render()};$('closePdf').onclick=()=>{closePdf();$('pdfFile').value=''};$('preview').onclick=()=>modal('Prévia editorial','Navegue pelas páginas na lateral direita. As páginas institucionais ainda são representações simplificadas e não estão prontas para um PDF comercial.');$('export').onclick=()=>modal('PDF comercial indisponível','Esta versão não exporta um PDF definitivo. Primeiro precisamos reproduzir fielmente as páginas fixas, validar imagens e revisar todos os dados.');$('zoom').onclick=()=>modal('Zoom','O ajuste de zoom será refinado após validar a composição das páginas.');$('generatePrompt').onclick=prompt;$('copyPrompt').onclick=async()=>{try{await navigator.clipboard.writeText($('aiPrompt').value);modal('Briefing copiado','Cole o briefing na conversa do ChatGPT para iniciar a pesquisa.')}catch{ $('aiPrompt').focus();$('aiPrompt').select();modal('Selecione e copie','Seu navegador não permitiu copiar automaticamente. Use Ctrl+C no texto selecionado.')}};$('openChatGPT').onclick=()=>window.open('https://chatgpt.com/','_blank','noopener,noreferrer');$('goEditorImages').onclick=()=>show('editor');$('exportJSON').onclick=()=>{const p=current();if(!p)return;download('cet-'+p.city.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-'+p.year+'.json',JSON.stringify({format:'cet-editorial-v2',project:p},null,2),'application/json')};$('importJSONBtn').onclick=()=>$('importJSON').click();$('importJSON').onchange=async()=>{const f=$('importJSON').files[0];if(!f)return;try{const obj=JSON.parse(await f.text());const p=obj.project;if(obj.format!=='cet-editorial-v2'||!p||!Array.isArray(p.entries)||p.entries.length!==12||typeof p.city!=='string'||typeof p.category!=='string')throw Error();p.id='p'+Date.now()+Math.random().toString(36).slice(2,7);projects.unshift(p);activeId=p.id;save();page=0;show('editor')}catch{modal('Arquivo incompatível','Escolha um projeto JSON exportado por esta versão do Estúdio.')}};show('library');
+
+// ===== V61 — autenticação compartilhada com o CRM =====
+let editorialAccountId=null;
+async function refreshEditorialAccount(){
+  const identity=$('editorialIdentity'), message=$('editorialLoginMessage');
+  const form=$('editorialLoginForm'), logout=$('editorialSignOut');
+  try{
+    if(!editorialDb)throw new Error('Conexão indisponível.');
+    const {data,error}=await editorialDb.auth.getSession();
+    if(error)throw error;
+    const user=data.session?.user;
+    if(editorialAccountId!== (user?.id||null)){loadedModels.clear();editorialAccountId=user?.id||null;}
+    form.hidden=!!user;logout.hidden=!user;
+    identity.textContent=user?user.email||'Conta conectada':'Nenhuma conta conectada.';
+    $('editorialAccount').textContent=user?'Conta · verificar':'Conta · Entrar';
+    if(!user){message.textContent='Entre com a mesma conta do CRM.';return false;}
+    await requireEditorialOwner();
+    $('editorialAccount').textContent='Administradora CET';
+    message.textContent='Sessão administrativa confirmada.';return true;
+  }catch(error){message.textContent=error.message||String(error);return false;}
+}
+$('editorialAccount').onclick=async()=>{if(modelBusy)return;$('editorialLogin').showModal();await refreshEditorialAccount();};
+$('editorialCloseLogin').onclick=()=>$('editorialLogin').close();
+$('editorialLoginForm').onsubmit=async event=>{
+  event.preventDefault();$('editorialSignIn').disabled=true;
+  try{
+    const {error}=await editorialDb.auth.signInWithPassword({email:$('editorialEmail').value.trim(),password:$('editorialPassword').value});
+    if(error)throw error;
+    $('editorialPassword').value='';await refreshEditorialAccount();
+  }catch(error){$('editorialLoginMessage').textContent=error.message||String(error);}
+  finally{$('editorialSignIn').disabled=false;}
+};
+$('editorialSignOut').onclick=async()=>{
+  if(modelBusy)return;
+  if(!confirm('Sair da conta compartilhada com o CRM? Alterações de modelos ainda não salvas podem ser perdidas.'))return;
+  try{
+    const {error}=await editorialDb.auth.signOut({scope:'local'});if(error)throw error;
+    loadedModels.clear();modelDrafts.clear();activeModel=null;show('models');
+    $('status').textContent='Sessão encerrada';await refreshEditorialAccount();
+  }catch(error){$('editorialLoginMessage').textContent=error.message||String(error);}
+};
+if(editorialDb){editorialDb.auth.onAuthStateChange(()=>{setTimeout(()=>refreshEditorialAccount(),0);});}
+refreshEditorialAccount();
+
 })();
   </script>
  </body>
