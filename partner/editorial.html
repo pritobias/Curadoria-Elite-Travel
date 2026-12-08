@@ -1716,7 +1716,8 @@ textarea {
 /* V57 — navegação contextual */
 [hidden]{display:none!important}
 </style>
- </head>
+ <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
+</head>
  <body>
   <!-- ESTÚDIO EDITORIAL — INTERFACE E PAINÉIS -->
   <header>
@@ -1764,7 +1765,7 @@ textarea {
         <button data-section="ai">IA e Pesquisa</button>
         <button data-section="history">Versões</button>
       </div>
-      <button id="contextBack">Voltar</button>
+      <button id="contextBack">Voltar</button><button id="saveModelContext" class="btn gold" hidden>Salvar modelo</button>
     </div>
     <div class="view" id="view-models">
       <h2>Modelos editoriais</h2><p class="sub">Visualize os seis modelos sem vincular um destino.</p>
@@ -1773,8 +1774,8 @@ textarea {
     <div class="view" id="view-model">
       <h2 id="modelTitle">Modelo original</h2>
       <p class="sub">Visualização independente de destino.</p>
-      <div class="actions"><button id="editModel">Editar modelo</button><button id="materialFromModel" class="btn gold">Criar material deste modelo</button></div>
-      <p class="tinyhelp">Nesta etapa, a edição do modelo é temporária. O salvamento permanente será implementado posteriormente.</p>
+      <div class="actions"><button id="editModel">Editar modelo</button><button id="saveModel" class="btn gold">Salvar modelo</button><button id="materialFromModel" class="btn gold">Criar material deste modelo</button></div>
+      <p class="tinyhelp">Salve o modelo para guardar suas fotografias e alterações no Supabase. As alterações não são enviadas automaticamente.</p>
     </div>
     <div class="view" id="view-newmodel">
       <h2>Novo modelo</h2><p class="sub">Área reservada para criação de novas estruturas editoriais.</p>
@@ -1923,7 +1924,7 @@ textarea {
      <div class="section" id="pageFields" style="display:none">
      </div>
      <div class="notice">
-      Alterações editáveis são guardadas neste navegador. Use “Exportar projeto” para fazer uma cópia de segurança. Não há sincronização com Supabase.
+      Os modelos podem ser salvos no Supabase. Os materiais continuam locais nesta etapa. Use “Exportar projeto” para uma cópia de segurança.
      </div>
     </div>
     <div class="view" id="view-ai">
@@ -2095,9 +2096,80 @@ let projects=[],activeId=null,page=0,selected=0,section='library',pdfUrl=null;
 const modelCategories=['Atrações Turísticas','Gastronomia','Vida Noturna','Endereços para Compras','Sugestões de Presentes','City Guide'];
 const modelDrafts=new Map();
 let activeModel=null;
-function openModel(category){
-  if(!modelDrafts.has(category))modelDrafts.set(category,create('','',category,''));
-  activeModel=modelDrafts.get(category);page=0;selected=0;show('model');
+// ===== V59 — armazenamento privado dos modelos =====
+const editorialDb=window.supabase?.createClient('https://lnyoqoezezisakghtmim.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxueW9xb2V6ZXppc2FrZ2h0bWltIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQxNjI4OTMsImV4cCI6MjA3OTczODg5M30.Nn9ZPRXeJlvCGJ2kXQ3XBvT743pQn2VIXEsT9pexqnA');
+const templateKeys=['atracoes-turisticas','gastronomia','vida-noturna','enderecos-para-compras','sugestoes-de-presentes','city-guide'];
+const loadedModels=new Set();
+let modelBusy=false;
+async function requireEditorialOwner(){
+  if(!editorialDb)throw new Error('Não foi possível carregar a conexão com o Supabase.');
+  const {data,error}=await editorialDb.auth.getUser();
+  if(error||!data.user)throw new Error('Entre na sua conta administrativa da Curadoria no mesmo navegador e tente novamente.');
+  const check=await editorialDb.from('cet_admin_users').select('user_id').eq('user_id',data.user.id).eq('is_active',true).eq('admin_role','owner').maybeSingle();
+  if(check.error||!check.data)throw new Error('A conta atual não tem permissão de proprietária para salvar modelos.');
+}
+function modelKey(category){return templateKeys[modelCategories.indexOf(category)];}
+function setModelBusy(value){modelBusy=value;for(const id of ['saveModel','saveModelContext','editModel','materialFromModel'])$(id).disabled=value;}
+async function encodeModel(value,key){
+  if(typeof value==='string'&&/^data:image\/(jpeg|png|webp);base64,/i.test(value)){
+    const blob=await (await fetch(value)).blob();
+    const digest=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
+    const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+    const ext=blob.type.split('/')[1];const path='templates/'+key+'/'+hash+'.'+ext;
+    const result=await editorialDb.storage.from('editorial-images').upload(path,blob,{contentType:blob.type,upsert:true});
+    if(result.error)throw result.error;
+    return {__editorialImage:path};
+  }
+  if(Array.isArray(value)){const out=[];for(const item of value)out.push(await encodeModel(item,key));return out;}
+  if(value&&typeof value==='object'){const out={};for(const [k,v] of Object.entries(value))out[k]=await encodeModel(v,key);return out;}
+  return value;
+}
+async function decodeModel(value,key){
+  if(value&&typeof value==='object'&&typeof value.__editorialImage==='string'){
+    if(!value.__editorialImage.startsWith('templates/'+key+'/'))throw new Error('Referência de fotografia inválida.');
+    const result=await editorialDb.storage.from('editorial-images').download(value.__editorialImage);
+    if(result.error)throw result.error;
+    return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('Falha ao recuperar fotografia.'));reader.readAsDataURL(result.data);});
+  }
+  if(Array.isArray(value)){const out=[];for(const item of value)out.push(await decodeModel(item,key));return out;}
+  if(value&&typeof value==='object'){const out={};for(const [k,v] of Object.entries(value))out[k]=await decodeModel(v,key);return out;}
+  return value;
+}
+async function persistModel(){
+  if(!activeModel||modelBusy)return;
+  const model=activeModel, category=model.category,key=modelKey(category),snapshot=JSON.parse(JSON.stringify(model));
+  setModelBusy(true);$('status').textContent='Salvando modelo no Supabase…';
+  try{
+    await requireEditorialOwner();
+    if(!loadedModels.has(category))throw new Error('Reabra o modelo antes de salvar para verificar a versão existente.');
+    const content=await encodeModel(snapshot,key);
+    const previous=await editorialDb.from('editorial_templates').select('revision').eq('template_key',key).maybeSingle();
+    if(previous.error)throw previous.error;
+    const result=await editorialDb.from('editorial_templates').upsert({template_key:key,name:category,category,content,revision:(previous.data?.revision||0)+1,updated_at:new Date().toISOString()},{onConflict:'template_key'}).select('id,revision').single();
+    if(result.error||!result.data)throw result.error||new Error('Salvamento não confirmado.');
+    $('status').textContent='Modelo salvo no Supabase · revisão '+result.data.revision;
+    modal('Modelo salvo','A versão capturada ao clicar em Salvar modelo foi armazenada com suas fotografias.');
+  }catch(error){$('status').textContent='Modelo não salvo no Supabase';modal('Não foi possível salvar',error.message||String(error));}
+  finally{setModelBusy(false);}
+}
+
+async function openModel(category){
+  if(modelBusy)return;
+  setModelBusy(true);
+  try{
+    await requireEditorialOwner();
+    if(!loadedModels.has(category)){
+      const key=modelKey(category);
+      const result=await editorialDb.from('editorial_templates').select('content').eq('template_key',key).maybeSingle();
+      if(result.error)throw result.error;
+      const model=result.data?await decodeModel(result.data.content,key):create('','',category,'');
+      if(!model||model.category!==category||!Array.isArray(model.entries))throw new Error('Modelo armazenado incompatível.');
+      modelDrafts.set(category,model);loadedModels.add(category);
+    }
+    activeModel=modelDrafts.get(category);page=0;selected=0;show('model');
+    $('status').textContent='Modelo aberto · use Salvar modelo para guardar alterações';
+  }catch(error){modal('Não foi possível abrir o modelo',error.message||String(error));}
+  finally{setModelBusy(false);}
 }
 function listModels(){
   const root=$('modelList');root.replaceChildren();
@@ -2113,7 +2185,7 @@ function navigatePage(){show(activeModel&&section==='model'?'model':section==='e
 function escapeHtml(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function modal(t,m){$('modalTitle').textContent=t;$('modalText').textContent=m;$('modal').classList.add('open')}
 function load(){try{const arr=JSON.parse(localStorage.getItem(key)||'[]');projects=Array.isArray(arr)?arr:[]}catch{projects=[]}if(!projects.length){projects=[create('São Paulo','Brasil','Atrações Turísticas','2027',true)];save()}activeId=projects[0].id}
-function save(){if(activeModel){$('status').textContent='Modelo temporário nesta sessão';return true}try{localStorage.setItem(key,JSON.stringify(projects));$('status').textContent='Rascunho salvo neste navegador';return true}catch(e){$('status').textContent='Falha ao salvar';modal('Armazenamento insuficiente','O navegador não conseguiu salvar. Exporte o projeto em JSON para preservar seu trabalho. Fotografias grandes podem exceder o limite local.');return false}}
+function save(){if(activeModel){$('status').textContent='Modelo editado · use Salvar modelo';return true}try{localStorage.setItem(key,JSON.stringify(projects));$('status').textContent='Rascunho salvo neste navegador';return true}catch(e){$('status').textContent='Falha ao salvar';modal('Armazenamento insuficiente','O navegador não conseguiu salvar. Exporte o projeto em JSON para preservar seu trabalho. Fotografias grandes podem exceder o limite local.');return false}}
 function current(){return activeModel||projects.find(p=>p.id===activeId)}
 function show(sectionName){
   if(['library','models','newmodel'].includes(sectionName)){activeModel=null;page=0;selected=0;}
@@ -2121,6 +2193,7 @@ function show(sectionName){
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+sectionName));
   const contextual=['editor','images','ai','history','model','new'].includes(sectionName);
   $('contextTools').hidden=!contextual;
+  $('saveModelContext').hidden=!activeModel||!['editor','images'].includes(sectionName);
   $('contextActions').hidden=!['editor','images','ai','history'].includes(sectionName);
   $('contextActions').querySelectorAll('button').forEach(b=>{b.hidden=!!activeModel&&['ai','history'].includes(b.dataset.section);b.classList.toggle('active',b.dataset.section===sectionName)});
   document.querySelectorAll('.rail button').forEach(b=>b.classList.toggle('active',b.dataset.section===(activeModel||sectionName==='new'?'models':contextual?'library':sectionName)));
@@ -2516,6 +2589,8 @@ function cityRender(p){
 load();$('closeModal').onclick=()=>$('modal').classList.remove('open');document.querySelectorAll('[data-section]').forEach(b=>b.onclick=()=>{closePdf();show(b.dataset.section)});$('createFromLibrary').onclick=()=>show('models');
 $('contextBack').onclick=()=>show(activeModel?'model':'library');
 $('editModel').onclick=()=>show('editor');
+$('saveModel').onclick=persistModel;
+$('saveModelContext').onclick=persistModel;
 $('materialFromModel').onclick=()=>{if(!activeModel)return;$('newCategory').value=activeModel.category;$('newCity').value='';$('newCountry').value='';show('new')};
 $('createProject').onclick=()=>{const city=$('newCity').value.trim(),country=$('newCountry').value.trim(),year=$('newYear').value.trim(),category=$('newCategory').value;if(!city||!country||!/^(20\d\d)$/.test(year))return modal('Dados incompletos','Informe cidade, país e um ano válido entre 2000 e 2099.');const p=create(city,country,category,year);activeModel=null;projects.unshift(p);activeId=p.id;page=0;selected=0;save();show('editor')};$('prevAttraction').onclick=()=>{selected=(selected+11)%12;page=5+Math.floor(selected/3);show('editor')};$('nextAttraction').onclick=()=>{selected=(selected+1)%12;page=5+Math.floor(selected/3);show('editor')};$('prevPage').onclick=()=>{page=(page+pageCount()-1)%pageCount();selected=Math.max(0,(page-5)*3);closePdf();navigatePage()};$('nextPage').onclick=()=>{page=(page+1)%pageCount();selected=Math.max(0,(page-5)*3);closePdf();navigatePage()};['name','description','address','site','ticket'].forEach(f=>$(f).oninput=()=>{const p=current();if(!p)return;editableEntry(p,selected)[f]=$(f).value;$('count').textContent=editableEntry(p,selected).description.length+' / '+limit;$('count').className=editableEntry(p,selected).description.length>limit?'warning':'';save();render()});$('photo').onchange=()=>{const entry=editableEntry(current(),selected);filePhoto($('photo'),v=>entry.photo=v)};addPastePhoto($('photo'),()=>{const entry=editableEntry(current(),selected);return v=>entry.photo=v});$('clearPhoto').onclick=()=>{{const p=current();editableEntry(p,selected).photo=''};$('photo').value='';save();editFields();render()};$('pdfFile').onchange=()=>{closePdf();const f=$('pdfFile').files[0];if(!f)return;if(f.type!=='application/pdf')return modal('Formato inválido','Selecione um PDF.');pdfUrl=URL.createObjectURL(f);render()};$('closePdf').onclick=()=>{closePdf();$('pdfFile').value=''};$('preview').onclick=()=>modal('Prévia editorial','Navegue pelas páginas na lateral direita. As páginas institucionais ainda são representações simplificadas e não estão prontas para um PDF comercial.');$('export').onclick=()=>modal('PDF comercial indisponível','Esta versão não exporta um PDF definitivo. Primeiro precisamos reproduzir fielmente as páginas fixas, validar imagens e revisar todos os dados.');$('zoom').onclick=()=>modal('Zoom','O ajuste de zoom será refinado após validar a composição das páginas.');$('generatePrompt').onclick=prompt;$('copyPrompt').onclick=async()=>{try{await navigator.clipboard.writeText($('aiPrompt').value);modal('Briefing copiado','Cole o briefing na conversa do ChatGPT para iniciar a pesquisa.')}catch{ $('aiPrompt').focus();$('aiPrompt').select();modal('Selecione e copie','Seu navegador não permitiu copiar automaticamente. Use Ctrl+C no texto selecionado.')}};$('openChatGPT').onclick=()=>window.open('https://chatgpt.com/','_blank','noopener,noreferrer');$('goEditorImages').onclick=()=>show('editor');$('exportJSON').onclick=()=>{const p=current();if(!p)return;download('cet-'+p.city.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-'+p.year+'.json',JSON.stringify({format:'cet-editorial-v2',project:p},null,2),'application/json')};$('importJSONBtn').onclick=()=>$('importJSON').click();$('importJSON').onchange=async()=>{const f=$('importJSON').files[0];if(!f)return;try{const obj=JSON.parse(await f.text());const p=obj.project;if(obj.format!=='cet-editorial-v2'||!p||!Array.isArray(p.entries)||p.entries.length!==12||typeof p.city!=='string'||typeof p.category!=='string')throw Error();p.id='p'+Date.now()+Math.random().toString(36).slice(2,7);projects.unshift(p);activeId=p.id;save();page=0;show('editor')}catch{modal('Arquivo incompatível','Escolha um projeto JSON exportado por esta versão do Estúdio.')}};show('library');
 })();
