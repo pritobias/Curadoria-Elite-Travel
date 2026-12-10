@@ -1987,6 +1987,9 @@ textarea {
      <label class="label">
       Briefing para pesquisa
      </label>
+     <label class="label" for="aiResearchMode">Tipo de pesquisa</label>
+     <select id="aiResearchMode"><option value="create">Criação de material</option><option value="review">Revisão de material existente</option></select>
+     <p class="tinyhelp">V64.2 · Seis categorias, dois modos de pesquisa. Integração direta com IA desativada.</p>
      <textarea id="aiPrompt" style="min-height:260px"></textarea>
      <div class="actions">
       <button id="generatePrompt">
@@ -2585,7 +2588,36 @@ function render(){
  '</div></div>';
 }content='<div class="sheet '+(page===9?'editorial-closing':page===1?'intro-fixed':page===0?'tourism-cover':page===2?(p.category==='Gastronomia'?'tourism-index gastro-index':'tourism-index'):page===3?'tourism-tips':page===4?(p.category==='Gastronomia'?'tourism-opening gastro-opening':'tourism-opening'):page===10?'tourism-back-cover':'institutional')+'">'+body+'</div>'}$('sheetContainer').innerHTML=content;document.querySelectorAll('.entry,.gr-item').forEach(e=>e.onclick=()=>{selected=Number(e.dataset.index);editFields();render()});renderMini()}
 function renderMini(){const p=current();if(isCity(p)){ $('pageList').innerHTML=cityPages.map((name,i)=>'<button class="page-mini '+(i===page?'selected':'')+'" data-page="'+i+'"><div class="mini-paper"><b class="mini-title">'+escapeHtml(name)+'</b><div class="miniline"></div></div><small>'+(i+1)+' · '+escapeHtml(name)+'</small></button>').join('');document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page=Number(b.dataset.page);closePdf();navigatePage()});return;}if(!p||!['Atrações Turísticas','Gastronomia','Vida Noturna','Endereços para Compras','Sugestões de Presentes'].includes(p.category)){$('pageList').innerHTML='';return}$('pageList').innerHTML=types.map((name,i)=>'<button class="page-mini '+(i===page?'selected':'')+'" data-page="'+i+'"><div class="mini-paper"><b class="mini-title">'+escapeHtml(name)+'</b>'+(i>=5&&i<=8?'<span></span><span></span><span></span>':'<div class="miniline"></div><div style="flex:1;background:#f0eee9"></div>')+'</div><small>'+String(i+1).padStart(2,'0')+' · '+escapeHtml(name)+'</small></button>').join('');document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page=Number(b.dataset.page);selected=Math.max(0,(page-5)*3);pdfUrl&&closePdf();navigatePage()})}
-function prompt(){const p=current();if(!p)return;const lines=['Você é pesquisador editorial da Curadoria Elite Travel.','Destino: '+p.city+', '+p.country+'.','Categoria: '+p.category+'. Edição: '+p.year+'.','Pesquise na internet, priorizando fontes oficiais, e forneça links e datas de verificação.','Não invente preços, endereços, horários ou sites. Identifique dados não confirmados.','Para Atrações Turísticas: proponha 12 atrações, sendo 8 tradicionais e 4 alternativas menos óbvias.','Para cada atração: nome, descrição com até '+limit+' caracteres (incluindo espaços), endereço, site oficial e valor de entrada na moeda local ou indicação de gratuidade.','Não inclua imagens sem comprovar a licença de uso comercial.','Organize os resultados para minha aprovação, sem substituir automaticamente o que já está aprovado.'];$('aiPrompt').value=lines.join('\n\n')}
+// V64.2 — Critérios editoriais e pesquisa manual, sem integração paga.
+const editorialResearchCriteria = {
+  "Gastronomia": "12 restaurantes: 3 de luxo, 3 badalados e 6 pela qualidade da comida. Campos: nome, descrição, endereço, site oficial, telefone, culinária e custo médio em intervalo na moeda local.",
+  "Atrações Turísticas": "12 pontos turísticos: 8 tradicionais e 4 fora dos tradicionais. Campos: nome, descrição, endereço, site exclusivamente oficial (se inexistente, explique) e entrada a partir de valor na moeda local ou gratuita.",
+  "Vida Noturna": "12 rooftops e bares: 3 de luxo, 6 regulares e 3 diferentes do convencional. Preferir vistas para pontos turísticos quando possível. Campos: nome, descrição, endereço, telefone, site oficial e preço médio por pessoa. Validar funcionamento, site e telefone; substituir fechados por similares.",
+  "Endereços para Compras": "12 endereços: 3 luxuosos, 6 com experiência de compra única e 3 com preço e pagamento práticos e sem burocracia. Diversificar roupas, cosméticos, calçados e eletrônicos, públicos masculino e feminino; outlets permitidos. Campos: nome, descrição, endereço, site oficial, telefone, prêmio ou reconhecimento se houver e preço médio por pessoa.",
+  "Sugestões de Presentes": "12 sugestões de presentes: 3 luxuosas, 6 regulares ou experiências agradáveis e 3 diferenciadas, personalizadas ou de bom custo-benefício. Não indicar compras genéricas, restaurantes ou passeios. Incluir produtos e experiências elegantes e unissex para solteiros, casais e famílias; diversificar além de chocolates, vinhos, flores e massagens, incluindo personalização. Campos: nome, descrição, endereço, site oficial, telefone, prêmio ou reconhecimento se houver e preço médio por pessoa.",
+  "City Guide": "Produzir os seguintes blocos: 1. População, moeda, língua oficial, religião predominante, fuso horário, voltagem, DDI do país e DDD da cidade. 2. Temperaturas máximas e mínimas médias mensais em °C, tabela horizontal JAN a DEZ. 3. Introdução à cidade: título, subtítulo e texto editorial. 4. Doze principais atrações turísticas, nome, descrição de um parágrafo e endereço. 5. Vida noturna: um único parágrafo editorial mencionando bares e baladas quando houver. 6. Compras: um único parágrafo editorial mencionando lojas e shoppings quando houver. 7. Festivais: texto editorial sobre festival, tradição ou destaque relevante. 8. Culinária: título, subtítulo e texto editorial. 9. Doze restaurantes famosos, nome e descrição. 10. Introdução aos arredores: título, subtítulo e texto. 11. Três cidades turísticas a até duas horas de carro, com título, subtítulo, texto individual e distância média em km; diversificar interior, litoral e outra opção quando viável. Não inventar opções se o limite não puder ser cumprido. Manter estilo editorial sofisticado, informativo e evocativo. Não transformar vida noturna, compras ou festivais em listas.\nReferências de extensão aproximada (incluindo espaços): panorama 480 caracteres; vida noturna 790; compras 850; festivais 760; introdução gastronômica 960; introdução aos arredores 960; texto de cada destino próximo 810. Para as indicações individuais, usar a descrição curta de referência, sujeita à conferência editorial."
+};
+const editorialDescriptionReference = "O D.O.M. convida você a redescobrir a alma da gastronomia brasileira através de sabores autênticos e uma experiência sensorial única, onde cada prato conta uma história de inovação e respeito pelos ingredientes do Brasil.";
+const editorialResearchIntegration = Object.freeze({enabled:false,provider:null});
+function prompt(){
+ const p=current(); if(!p)return;
+ const mode=$('aiResearchMode').value;
+ const criteria=editorialResearchCriteria[p.category];
+ if(!criteria){$('aiPrompt').value='Categoria sem critérios definidos.';return;}
+ const lines=[
+ 'Você é pesquisador editorial da Curadoria Elite Travel.',
+ 'Destino: '+p.city+', '+p.country+'. Categoria: '+p.category+'. Edição: '+p.year+'.',
+ mode==='review'?'REVISÃO DE MATERIAL EXISTENTE. Solicite o PDF ou os dados extraídos caso não estejam anexados. Não invente o conteúdo original.':'CRIAÇÃO DE MATERIAL NOVO.',
+ criteria,
+ 'Referência de extensão das descrições curtas: '+editorialDescriptionReference+' ('+editorialDescriptionReference.length+' caracteres, incluindo espaços).',
+ 'Pesquise fontes oficiais e verificáveis. Informe links e data da verificação separadamente dos textos editoriais. Confirme funcionamento quando aplicável. Não invente dados, preços ou reconhecimentos. Marque informações não confirmadas. Valores na moeda local.',
+ mode==='review'?'Preserve indicações, textos e fotos válidos. Compare original e informação atualizada por campo; classifique como confirmado, alterado, descontinuado ou não confirmado. Justifique alterações e sugira substituição equivalente na mesma classificação apenas quando necessário, sujeita à aprovação humana. Não substitua automaticamente.':'Organize os resultados por seção e classificação editorial para aprovação humana.',
+ 'Não inclua imagens sem comprovar licença de uso comercial. Não publique nem altere o material automaticamente.'
+ ];
+ $('aiPrompt').value=lines.join('\n\n');
+}
+$('aiResearchMode').onchange=prompt;
+
 function closePdf(){if(pdfUrl){URL.revokeObjectURL(pdfUrl);pdfUrl=null;render()}}
 function download(name,contents,type){const url=URL.createObjectURL(new Blob([contents],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 // CITY GUIDE — modelo independente, 23 páginas. Dados por projeto.
