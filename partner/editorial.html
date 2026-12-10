@@ -1716,6 +1716,11 @@ textarea {
 /* V57 — navegação contextual */
 [hidden]{display:none!important}
 /* V62 — Biblioteca Editorial */
+/* V62.1 — Contraste dos botões do acervo */
+#libraryAcervo .btn.dark{background:#fff;color:#222;border-color:#777}
+#libraryAcervo .btn.dark:hover:not(:disabled){background:#f3ead7;color:#161616}
+#libraryAcervo .btn.dark:disabled{background:#eee;color:#555;border-color:#aaa}
+
 .layout.library-mode{grid-template-columns:68px 290px minmax(0,1fr)}
 .library-mode .pages,.library-mode .toolbar{display:none}
 #libraryAcervo{width:100%;max-width:1600px;margin:auto;color:inherit}
