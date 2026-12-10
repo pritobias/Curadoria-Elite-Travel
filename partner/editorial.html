@@ -2098,7 +2098,7 @@ textarea {
   </div>
 
 <dialog id="reviewDialog" aria-labelledby="reviewTitle">
- <h2 id="reviewTitle">Revisão editorial · V64.1.3</h2>
+ <h2 id="reviewTitle">Revisão editorial · V64.2.1</h2>
  <p id="reviewSource"></p><p id="reviewProgress" role="status"></p>
  <p>Conferência de textos e imagens recuperados do PDF original. Nenhum material será alterado ou publicado.</p>
  <button class="btn" id="reviewClose">Fechar / cancelar</button>
@@ -2824,15 +2824,33 @@ $('reviewSave').onclick=async()=>{
  }catch(e){if(run===reviewRun)reviewFeedback('Não foi possível confirmar o salvamento: '+(e?.message||String(e)),'#a12622');}
  finally{reviewSaving=false;if(run===reviewRun){button.disabled=false;button.textContent='Salvar revisão';$('reviewClose').disabled=false;}}
 };
-function reviewOrganize(details,value,images,category,pageNumber){
+// V64.2.1 — Separação de indicações por posição e campos repetidos.
+function reviewGroups(value,items){
+ const fields=/\b(Descrição|Endereço|Site|Telefone|E-mail|Email|Culinária|Custo Médio|Valor Médio|Entrada|Estrela Michelin|Horário)\s*:/gi;
+ const parse=source=>{const matches=[...source.matchAll(fields)],groups=[];let group=null;
+ for(let i=0;i<matches.length;i++){const m=matches[i],key=m[1];const v=source.slice(m.index+m[0].length,matches[i+1]?.index??source.length).trim();if(!group||key.toLowerCase()==='descrição'||group.some(x=>x[0].toLowerCase()===key.toLowerCase())){group=[];groups.push(group);}group.push([key,v]);}return groups;};
+ const anchors=items.filter(i=>typeof i.str==='string'&&/\bEndereço\s*:/i.test(i.str)&&i.transform);
+ if(anchors.length<2)return parse(value);
+ // Colunas determinadas pelas posições dos endereços, não pela ordem interna do PDF.
+ const columns=[];
+ for(const anchor of anchors.sort((a,b)=>a.transform[4]-b.transform[4])){let col=columns.find(c=>Math.abs(c.x-anchor.transform[4])<45);if(!col){col={x:anchor.transform[4],anchors:[]};columns.push(col);}col.anchors.push(anchor);}
+ const result=[];
+ for(let c=0;c<columns.length;c++){const col=columns[c];const left=c===0?-Infinity:(columns[c-1].x+col.x)/2;const right=c===columns.length-1?Infinity:(col.x+columns[c+1].x)/2;
+ const rows=col.anchors.sort((a,b)=>b.transform[5]-a.transform[5]);
+ for(let j=0;j<rows.length;j++){const y=rows[j].transform[5];const upper=j===0?Infinity:(rows[j-1].transform[5]+y)/2;const lower=j===rows.length-1?-Infinity:(y+rows[j+1].transform[5])/2;
+ const selected=items.filter(i=>i.transform&&typeof i.str==='string'&&i.str.trim()&&i.transform[4]>=left&&i.transform[4]<right&&i.transform[5]<=upper&&i.transform[5]>lower).sort((a,b)=>Math.abs(a.transform[5]-b.transform[5])<2?a.transform[4]-b.transform[4]:b.transform[5]-a.transform[5]);
+ const source=selected.map(i=>i.str+(i.hasEOL?'\n':' ')).join('').trim();const parsed=parse(source);const g=parsed.find(x=>x.some(f=>f[0].toLowerCase()==='endereço'));
+ if(!g)continue;const first=source.search(fields);fields.lastIndex=0;const prefix=first>0?source.slice(0,first).trim():'';if(prefix&&!g.some(f=>f[0].toLowerCase()==='descrição'))g.unshift(['Descrição',prefix]);result.push(g);
+ }}
+ return result.length===anchors.length?result:parse(value);
+}
+function reviewOrganize(details,value,images,category,pageNumber,textItems=[]){
  const panel=document.createElement('section');panel.dataset.reviewPage=pageNumber;panel.style.cssText='border:1px solid #c5a45e;padding:12px;margin:12px 0;border-radius:6px';
  const title=document.createElement('h3');title.textContent='Organização para conferência';panel.append(title);details.append(panel);
- const note=document.createElement('p');note.textContent='Sugestões automáticas: confirme nomes, campos e fotos no PDF original. As associações não são verificadas.';panel.append(note);
+ const note=document.createElement('p');note.textContent='Sugestões automáticas: confirme nomes, campos e fotos no PDF original. As associações não são verificadas. Confira também os limites dos textos de cada bloco.';panel.append(note);
  const candidates=[];
  for(const img of images){const duplicate=candidates.find(x=>Math.abs(x.ratio-img.ratio)<0.12&&reviewSimilar(x.hash,img.hash));if(duplicate){img.caption.textContent+=' · possível duplicata';if(img.pixels>duplicate.pixels){duplicate.caption.textContent+=' · versão menor';candidates.splice(candidates.indexOf(duplicate),1,img);}}else candidates.push(img);}
- const fields=/\b(Descrição|Endereço|Site|Telefone|E-mail|Email|Culinária|Custo Médio|Valor Médio|Entrada|Estrela Michelin|Horário)\s*:/gi;
- const matches=[...value.matchAll(fields)],groups=[];let group=null;
- for(let i=0;i<matches.length;i++){const m=matches[i],key=m[1];let v=value.slice(m.index+m[0].length,matches[i+1]?.index??value.length).trim();if(!group||key.toLowerCase()==='descrição'){group=[];groups.push(group);}group.push([key,v]);}
+ const groups=reviewGroups(value,textItems);
  const gallery=document.createElement('div');gallery.className='review-photos';panel.append(gallery);const usable=[];
  for(const img of candidates){const f=document.createElement('figure'),pic=document.createElement('img'),label=document.createElement('label'),check=document.createElement('input');pic.src=img.src;check.type='checkbox';const pale=img.hash.filter(v=>v>235).length/img.hash.length>.88;const institutional=pale&&img.ratio>.65&&img.ratio<.76;check.checked=!institutional;label.append(check,document.createTextNode(' Foto '+(usable.length+1)+(institutional?' — possível elemento institucional':' — incluir')));f.append(pic,label);gallery.append(f);usable.push({img,check});}
  const refresh=()=>{for(const sel of panel.querySelectorAll('select')){const old=sel.value;sel.replaceChildren(new Option('Sem associação',''));usable.forEach((x,i)=>{if(x.check.checked)sel.add(new Option('Foto '+(i+1),String(i)));});sel.value=Array.from(sel.options).some(o=>o.value===old)?old:'';sel.onchange?.();}};
@@ -2876,10 +2894,10 @@ async function startEditorialReview(row){
     if(!count)photos.textContent='Nenhuma imagem raster individual recuperada nesta página.';
     // V64.1.1 — Organização isolada da extração; diagnóstico visível por página.
     try{
-     reviewOrganize(details,value,organizedImages,row.category,n);
-     const diagnostic=document.createElement('p');diagnostic.textContent='V64.1.2 · Organização carregada: '+organizedImages.length+' imagens analisadas.';details.append(diagnostic);
+     reviewOrganize(details,value,organizedImages,row.category,n,text.items);
+     const diagnostic=document.createElement('p');diagnostic.textContent='V64.2.1 · Organização carregada: '+organizedImages.length+' imagens analisadas.';details.append(diagnostic);
     }catch(error){
-     const diagnostic=document.createElement('p');diagnostic.setAttribute('role','alert');diagnostic.style.color='#a12626';diagnostic.textContent='V64.1.2 · Falha na organização: '+(error.message||String(error));details.append(diagnostic);
+     const diagnostic=document.createElement('p');diagnostic.setAttribute('role','alert');diagnostic.style.color='#a12626';diagnostic.textContent='V64.2.1 · Falha na organização: '+(error.message||String(error));details.append(diagnostic);
     }
     pg.cleanup();
    }catch(e){if(run!==reviewRun)return;failed++;const msg=document.createElement('p');msg.textContent='Extração parcial: '+(e.message||String(e));details.append(msg);}
