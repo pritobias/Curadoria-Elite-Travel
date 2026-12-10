@@ -2095,12 +2095,12 @@ textarea {
   </div>
 
 <dialog id="reviewDialog" aria-labelledby="reviewTitle">
- <h2 id="reviewTitle">Revisão editorial · V64.1.2</h2>
+ <h2 id="reviewTitle">Revisão editorial · V64.1.3</h2>
  <p id="reviewSource"></p><p id="reviewProgress" role="status"></p>
  <p>Conferência de textos e imagens recuperados do PDF original. Nenhum material será alterado ou publicado.</p>
  <button class="btn" id="reviewClose">Fechar / cancelar</button>
  <button class="btn gold" id="reviewSave" disabled>Salvar revisão</button>
- <p id="reviewSaveStatus" role="status"></p>
+ <p id="reviewSaveStatus" role="status" aria-live="polite" style="position:sticky;top:0;z-index:5;background:white;padding:10px;border-radius:5px;overflow-wrap:anywhere"></p>
  <div id="reviewResults"></div>
 </dialog>
   <script>
@@ -2728,7 +2728,7 @@ function stopReview(){
  if(task)Promise.resolve(task.destroy()).catch(()=>{});
 }
 $('reviewClose').onclick=()=>{if(!reviewDirty||confirm('Existem alterações não salvas. Fechar mesmo assim?'))reviewDialog.close();};
-reviewDialog.addEventListener('cancel',e=>{if(reviewDirty&&!confirm('Existem alterações não salvas. Fechar mesmo assim?'))e.preventDefault();});
+reviewDialog.addEventListener('cancel',e=>{if(reviewSaving){e.preventDefault();return;}if(reviewDirty&&!confirm('Existem alterações não salvas. Fechar mesmo assim?'))e.preventDefault();});
 reviewDialog.addEventListener('close',()=>{stopReview();$('reviewResults').replaceChildren();});
 function reviewImageObject(page,key){
  const store=String(key).startsWith('g_')?page.commonObjs:page.objs;
@@ -2767,8 +2767,31 @@ function reviewSimilar(a,b){return a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0)/a
 let reviewDraftKey='',reviewDraft=null,reviewReady=false,reviewDirty=false;
 function reviewDatabase(){return new Promise((resolve,reject)=>{const req=indexedDB.open('cet-editorial-reviews',1);req.onupgradeneeded=()=>req.result.createObjectStore('drafts');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
 async function reviewStorage(mode,key,value){const db=await reviewDatabase();try{return await new Promise((resolve,reject)=>{const tx=db.transaction('drafts',mode),store=tx.objectStore('drafts'),req=mode==='readonly'?store.get(key):store.put(value,key);tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Operação cancelada'));});}finally{db.close();}}
-function reviewChanged(){reviewDirty=true;$('reviewSaveStatus').textContent='Alterações não salvas.';}
-$('reviewSave').onclick=async()=>{if(!reviewReady)return;const key=reviewDraftKey,run=reviewRun; $('reviewSave').disabled=true;try{const owner=await requireEditorialOwner();if(!key.startsWith(owner.id+'|')||run!==reviewRun)throw new Error('Sessão ou revisão alterada.');const pages={};for(const panel of $('reviewResults').querySelectorAll('[data-review-page]')){pages[panel.dataset.reviewPage]={checks:[...panel.querySelectorAll('input[type=checkbox]')].map(x=>x.checked),values:[...panel.querySelectorAll('input:not([type=checkbox]),textarea,select')].map(x=>x.value)};}await reviewStorage('readwrite',key,{pages,savedAt:new Date().toISOString()});if(run===reviewRun){reviewDirty=false;$('reviewSaveStatus').textContent='Revisão salva neste navegador. Abra o mesmo material para retomar.';}}catch(e){$('reviewSaveStatus').textContent='Não foi possível salvar: '+e.message;}finally{if(run===reviewRun)$('reviewSave').disabled=false;}};
+// V64.1.3 — Confirmação verificável do salvamento local.
+let reviewSaving=false,reviewEditCounter=0;
+function reviewFeedback(message,color){const status=$('reviewSaveStatus');status.textContent=message;status.style.color=color;status.style.fontWeight='600';}
+function reviewChanged(){reviewDirty=true;reviewEditCounter++;if(!reviewSaving)reviewFeedback('Alterações não salvas.','#805500');}
+$('reviewSave').onclick=async()=>{
+ if(!reviewReady||reviewSaving)return;
+ const key=reviewDraftKey,run=reviewRun,button=$('reviewSave');
+ reviewSaving=true;button.disabled=true;button.textContent='Salvando revisão…';$('reviewClose').disabled=true;
+ reviewFeedback('Salvando revisão neste navegador…','#333');
+ try{
+  const owner=await requireEditorialOwner();
+  if(!key.startsWith(owner.id+'|')||run!==reviewRun)throw new Error('Sessão ou revisão alterada.');
+  const pages={};
+  for(const panel of $('reviewResults').querySelectorAll('[data-review-page]')){
+   pages[panel.dataset.reviewPage]={checks:[...panel.querySelectorAll('input[type=checkbox]')].map(x=>x.checked),values:[...panel.querySelectorAll('input:not([type=checkbox]),textarea,select')].map(x=>x.value)};
+  }
+  if(!Object.keys(pages).length)throw new Error('Nenhuma página organizada para salvar.');
+  const editCounter=reviewEditCounter,draft={pages,savedAt:new Date().toISOString()};
+  await reviewStorage('readwrite',key,draft);
+  const stored=await reviewStorage('readonly',key);
+  if(!stored||stored.savedAt!==draft.savedAt||JSON.stringify(stored.pages)!==JSON.stringify(draft.pages))throw new Error('Não foi possível confirmar os dados gravados.');
+  if(run===reviewRun){reviewDraft=stored;reviewDirty=editCounter!==reviewEditCounter;reviewFeedback(reviewDirty?'Revisão salva, mas existem novas alterações não salvas.':'Revisão salva com sucesso neste navegador. Salvamento confirmado.','#17663a');}
+ }catch(e){if(run===reviewRun)reviewFeedback('Não foi possível confirmar o salvamento: '+(e?.message||String(e)),'#a12622');}
+ finally{reviewSaving=false;if(run===reviewRun){button.disabled=false;button.textContent='Salvar revisão';$('reviewClose').disabled=false;}}
+};
 function reviewOrganize(details,value,images,category,pageNumber){
  const panel=document.createElement('section');panel.dataset.reviewPage=pageNumber;panel.style.cssText='border:1px solid #c5a45e;padding:12px;margin:12px 0;border-radius:6px';
  const title=document.createElement('h3');title.textContent='Organização para conferência';panel.append(title);details.append(panel);
