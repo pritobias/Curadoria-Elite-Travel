@@ -2095,10 +2095,12 @@ textarea {
   </div>
 
 <dialog id="reviewDialog" aria-labelledby="reviewTitle">
- <h2 id="reviewTitle">Revisão editorial · V64.1.1</h2>
+ <h2 id="reviewTitle">Revisão editorial · V64.1.2</h2>
  <p id="reviewSource"></p><p id="reviewProgress" role="status"></p>
  <p>Conferência de textos e imagens recuperados do PDF original. Nenhum material será alterado ou publicado.</p>
  <button class="btn" id="reviewClose">Fechar / cancelar</button>
+ <button class="btn gold" id="reviewSave" disabled>Salvar revisão</button>
+ <p id="reviewSaveStatus" role="status"></p>
  <div id="reviewResults"></div>
 </dialog>
   <script>
@@ -2725,7 +2727,8 @@ function stopReview(){
  const task=reviewTask;reviewTask=null;
  if(task)Promise.resolve(task.destroy()).catch(()=>{});
 }
-$('reviewClose').onclick=()=>reviewDialog.close();
+$('reviewClose').onclick=()=>{if(!reviewDirty||confirm('Existem alterações não salvas. Fechar mesmo assim?'))reviewDialog.close();};
+reviewDialog.addEventListener('cancel',e=>{if(reviewDirty&&!confirm('Existem alterações não salvas. Fechar mesmo assim?'))e.preventDefault();});
 reviewDialog.addEventListener('close',()=>{stopReview();$('reviewResults').replaceChildren();});
 function reviewImageObject(page,key){
  const store=String(key).startsWith('g_')?page.commonObjs:page.objs;
@@ -2760,39 +2763,39 @@ function reviewFingerprint(canvas){
  return Array.from(ctx.getImageData(0,0,16,16).data).filter((_,i)=>i%4!==3);
 }
 function reviewSimilar(a,b){return a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0)/a.length<8;}
-function reviewOrganize(details,value,images,category){
- const panel=document.createElement('section');panel.style.cssText='border:1px solid #c5a45e;padding:12px;margin:12px 0;border-radius:6px';
+// V64.1.2 — Rascunhos locais em IndexedDB, separados do acervo.
+let reviewDraftKey='',reviewDraft=null,reviewReady=false,reviewDirty=false;
+function reviewDatabase(){return new Promise((resolve,reject)=>{const req=indexedDB.open('cet-editorial-reviews',1);req.onupgradeneeded=()=>req.result.createObjectStore('drafts');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+async function reviewStorage(mode,key,value){const db=await reviewDatabase();try{return await new Promise((resolve,reject)=>{const tx=db.transaction('drafts',mode),store=tx.objectStore('drafts'),req=mode==='readonly'?store.get(key):store.put(value,key);tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Operação cancelada'));});}finally{db.close();}}
+function reviewChanged(){reviewDirty=true;$('reviewSaveStatus').textContent='Alterações não salvas.';}
+$('reviewSave').onclick=async()=>{if(!reviewReady)return;const key=reviewDraftKey,run=reviewRun; $('reviewSave').disabled=true;try{const owner=await requireEditorialOwner();if(!key.startsWith(owner.id+'|')||run!==reviewRun)throw new Error('Sessão ou revisão alterada.');const pages={};for(const panel of $('reviewResults').querySelectorAll('[data-review-page]')){pages[panel.dataset.reviewPage]={checks:[...panel.querySelectorAll('input[type=checkbox]')].map(x=>x.checked),values:[...panel.querySelectorAll('input:not([type=checkbox]),textarea,select')].map(x=>x.value)};}await reviewStorage('readwrite',key,{pages,savedAt:new Date().toISOString()});if(run===reviewRun){reviewDirty=false;$('reviewSaveStatus').textContent='Revisão salva neste navegador. Abra o mesmo material para retomar.';}}catch(e){$('reviewSaveStatus').textContent='Não foi possível salvar: '+e.message;}finally{if(run===reviewRun)$('reviewSave').disabled=false;}};
+function reviewOrganize(details,value,images,category,pageNumber){
+ const panel=document.createElement('section');panel.dataset.reviewPage=pageNumber;panel.style.cssText='border:1px solid #c5a45e;padding:12px;margin:12px 0;border-radius:6px';
  const title=document.createElement('h3');title.textContent='Organização para conferência';panel.append(title);details.append(panel);
- const note=document.createElement('p');note.textContent='Sugestões automáticas: confira nomes, campos e fotos. Nenhuma associação é confirmada automaticamente.';panel.append(note);
+ const note=document.createElement('p');note.textContent='Sugestões automáticas: confirme nomes, campos e fotos no PDF original. As associações não são verificadas.';panel.append(note);
  const candidates=[];
- for(const img of images){
-  const duplicate=candidates.find(x=>Math.abs(x.ratio-img.ratio)<0.08&&reviewSimilar(x.hash,img.hash));
-  if(duplicate){img.caption.textContent+=' · possível duplicata';if(img.pixels>duplicate.pixels){duplicate.caption.textContent+=' · versão menor';candidates.splice(candidates.indexOf(duplicate),1,img);} }
-  else candidates.push(img);
- }
+ for(const img of images){const duplicate=candidates.find(x=>Math.abs(x.ratio-img.ratio)<0.12&&reviewSimilar(x.hash,img.hash));if(duplicate){img.caption.textContent+=' · possível duplicata';if(img.pixels>duplicate.pixels){duplicate.caption.textContent+=' · versão menor';candidates.splice(candidates.indexOf(duplicate),1,img);}}else candidates.push(img);}
  const fields=/\b(Descrição|Endereço|Site|Telefone|E-mail|Email|Culinária|Custo Médio|Valor Médio|Entrada|Estrela Michelin|Horário)\s*:/gi;
- const matches=[...value.matchAll(fields)];const groups=[];let group=null;
- for(let i=0;i<matches.length;i++){
-  const m=matches[i],key=m[1],v=value.slice(m.index+m[0].length,matches[i+1]?.index??value.length).trim();
-  if(!group||key.toLowerCase()==='descrição'){group=[];groups.push(group);}group.push([key,v]);
- }
- const gallery=document.createElement('div');gallery.className='review-photos';panel.append(gallery);
- const usable=[];
- for(const img of candidates){const f=document.createElement('figure'),pic=document.createElement('img'),label=document.createElement('label'),check=document.createElement('input');pic.src=img.src;check.type='checkbox';check.checked=true;label.append(check,document.createTextNode(' Foto '+(usable.length+1)+' — incluir'));f.append(pic,label);gallery.append(f);usable.push({img,check});}
- const refresh=()=>{for(const sel of panel.querySelectorAll('select')){const old=sel.value;sel.replaceChildren(new Option('Sem associação',''));usable.forEach((x,i)=>{if(x.check.checked)sel.add(new Option('Foto '+(i+1),String(i)));});sel.value=Array.from(sel.options).some(o=>o.value===old)?old:'';if(sel.onchange)sel.onchange();}};
+ const matches=[...value.matchAll(fields)],groups=[];let group=null;
+ for(let i=0;i<matches.length;i++){const m=matches[i],key=m[1];let v=value.slice(m.index+m[0].length,matches[i+1]?.index??value.length).trim();if(!group||key.toLowerCase()==='descrição'){group=[];groups.push(group);}group.push([key,v]);}
+ const gallery=document.createElement('div');gallery.className='review-photos';panel.append(gallery);const usable=[];
+ for(const img of candidates){const f=document.createElement('figure'),pic=document.createElement('img'),label=document.createElement('label'),check=document.createElement('input');pic.src=img.src;check.type='checkbox';const pale=img.hash.filter(v=>v>235).length/img.hash.length>.88;const institutional=pale&&img.ratio>.65&&img.ratio<.76;check.checked=!institutional;label.append(check,document.createTextNode(' Foto '+(usable.length+1)+(institutional?' — possível elemento institucional':' — incluir')));f.append(pic,label);gallery.append(f);usable.push({img,check});}
+ const refresh=()=>{for(const sel of panel.querySelectorAll('select')){const old=sel.value;sel.replaceChildren(new Option('Sem associação',''));usable.forEach((x,i)=>{if(x.check.checked)sel.add(new Option('Foto '+(i+1),String(i)));});sel.value=Array.from(sel.options).some(o=>o.value===old)?old:'';sel.onchange?.();}};
  usable.forEach(x=>x.check.onchange=refresh);
- if(!groups.length){const p=document.createElement('p');p.textContent='Nenhum campo reconhecido nesta página. Confira o texto original acima.';panel.append(p);}
- groups.forEach((g,i)=>{const card=document.createElement('div');card.style.cssText='border-top:1px solid #ddd;padding:10px 0';const h=document.createElement('strong');h.textContent='Bloco '+(i+1)+' — conferir indicação';card.append(h);const name=document.createElement('input');name.placeholder='Nome da indicação (conferir no original)';name.style.cssText='display:block;width:100%;margin:6px 0';card.append(name);for(const [key,v] of g){const label=document.createElement('label');label.textContent=key;const a=document.createElement('textarea');a.value=v;a.rows=2;a.style.cssText='display:block;width:100%;min-height:45px;height:60px';label.append(a);card.append(label);}const sel=document.createElement('select');sel.setAttribute('aria-label','Fotografia da indicação '+(i+1));const preview=document.createElement('img');preview.style.cssText='display:block;max-width:180px;max-height:120px';sel.onchange=()=>{if(sel.value===''||!usable[Number(sel.value)]){preview.removeAttribute('src');return;}preview.src=usable[Number(sel.value)].img.src;};card.append(sel,preview);panel.append(card);});refresh();
+ if(!groups.length){const p=document.createElement('p');p.textContent='Nenhum campo reconhecido nesta página. Confira o texto original.';panel.append(p);}
+ groups.forEach((g,i)=>{const card=document.createElement('div');card.style.cssText='border-top:1px solid #ddd;padding:10px 0';const h=document.createElement('strong');h.textContent='Bloco '+(i+1)+' — conferir indicação';card.append(h);const name=document.createElement('input');name.placeholder='Nome da indicação (conferir no original)';name.style.cssText='display:block;width:100%;margin:6px 0';const desc=g.find(x=>x[0].toLowerCase()==='descrição')?.[1]||'';const guess=desc.match(/^(?:O |A |Os |As )?(.{2,65}?)\s+(?:convida|oferece|apresenta|é conhecido|é conhecida|é um|é uma|se destaca|celebra)\b/i);if(guess)name.value=guess[1].replace(/\s+/g,' ').trim();card.append(name);for(const [key,raw] of g){const label=document.createElement('label');label.textContent=key;const a=document.createElement('textarea');a.value=raw;if(name.value&&key.toLowerCase()!=='descrição'){const lines=raw.split('\n');if(lines.length>1&&lines.at(-1).trim().toLocaleLowerCase()===name.value.toLocaleLowerCase())a.value=lines.slice(0,-1).join('\n').trim();}a.rows=2;a.style.cssText='display:block;width:100%;min-height:45px;height:60px';label.append(a);card.append(label);}const sel=document.createElement('select');sel.setAttribute('aria-label','Fotografia da indicação '+(i+1));const preview=document.createElement('img');preview.style.cssText='display:block;max-width:180px;max-height:120px';sel.onchange=()=>{if(sel.value===''||!usable[Number(sel.value)]){preview.removeAttribute('src');return;}preview.src=usable[Number(sel.value)].img.src;};card.append(sel,preview);panel.append(card);});refresh();
+ const saved=reviewDraft?.pages?.[pageNumber];if(saved){const checks=[...panel.querySelectorAll('input[type=checkbox]')],values=[...panel.querySelectorAll('input:not([type=checkbox]),textarea,select')];if(checks.length===saved.checks.length&&values.length===saved.values.length){checks.forEach((x,i)=>x.checked=saved.checks[i]);refresh();values.forEach((x,i)=>{x.value=saved.values[i];if(x.tagName==='SELECT')x.onchange();});}else{note.textContent+=' Rascunho incompatível com esta página; confira novamente.';}}
+ panel.addEventListener('input',reviewChanged);panel.addEventListener('change',reviewChanged);
 }
 
 async function startEditorialReview(row){
- stopReview();const run=reviewRun;let task;
+ stopReview();const run=reviewRun;let task;reviewReady=false;reviewDirty=false;reviewDraft=null;reviewDraftKey='';$('reviewSave').disabled=true;$('reviewSaveStatus').textContent='';
  const root=$('reviewResults'),status=$('reviewProgress');root.replaceChildren();
  $('reviewSource').textContent=row.city_label+' · '+row.category+' · '+(row.year||'');
  status.textContent='Verificando acesso e abrindo PDF…';
  if(!reviewDialog.open)reviewDialog.showModal();
  try{
-  await requireEditorialOwner();const lib=await libraryPdf();if(run!==reviewRun)return;
+  const owner=await requireEditorialOwner();if(run!==reviewRun)return;reviewDraftKey=owner.id+'|'+row.id+'|'+row.year+'|'+row.pdf_url;try{reviewDraft=await reviewStorage('readonly',reviewDraftKey);if(reviewDraft)$('reviewSaveStatus').textContent='Rascunho local recuperado.';}catch(e){$('reviewSaveStatus').textContent='Não foi possível recuperar rascunho: '+e.message;}const lib=await libraryPdf();if(run!==reviewRun)return;
   task=lib.getDocument({url:libraryUrl(row.pdf_url),isEvalSupported:false});reviewTask=task;
   const pdf=await task.promise;let totalImages=0,textPages=0,failed=0;
   for(let n=1;n<=pdf.numPages;n++){
@@ -2818,15 +2821,16 @@ async function startEditorialReview(row){
     if(!count)photos.textContent='Nenhuma imagem raster individual recuperada nesta página.';
     // V64.1.1 — Organização isolada da extração; diagnóstico visível por página.
     try{
-     reviewOrganize(details,value,organizedImages,row.category);
-     const diagnostic=document.createElement('p');diagnostic.textContent='V64.1.1 · Organização carregada: '+organizedImages.length+' imagens analisadas.';details.append(diagnostic);
+     reviewOrganize(details,value,organizedImages,row.category,n);
+     const diagnostic=document.createElement('p');diagnostic.textContent='V64.1.2 · Organização carregada: '+organizedImages.length+' imagens analisadas.';details.append(diagnostic);
     }catch(error){
-     const diagnostic=document.createElement('p');diagnostic.setAttribute('role','alert');diagnostic.style.color='#a12626';diagnostic.textContent='V64.1.1 · Falha na organização: '+(error.message||String(error));details.append(diagnostic);
+     const diagnostic=document.createElement('p');diagnostic.setAttribute('role','alert');diagnostic.style.color='#a12626';diagnostic.textContent='V64.1.2 · Falha na organização: '+(error.message||String(error));details.append(diagnostic);
     }
     pg.cleanup();
    }catch(e){if(run!==reviewRun)return;failed++;const msg=document.createElement('p');msg.textContent='Extração parcial: '+(e.message||String(e));details.append(msg);}
    totalImages+=count;heading.textContent='Página '+n+' · '+chars+' caracteres · '+count+' imagens';
   }
+  if(run===reviewRun){reviewReady=true;$('reviewSave').disabled=false;}
   if(run===reviewRun)status.textContent='Conferência concluída: '+pdf.numPages+' páginas, '+textPages+' com texto, '+totalImages+' imagens recuperadas, '+failed+' páginas com falhas. Imagens vetoriais, máscaras e textos rasterizados podem não ser recuperados.';
  }catch(e){if(run===reviewRun)status.textContent='Não foi possível concluir: '+(e.message||String(e));}
  finally{if(task&&reviewTask===task){reviewTask=null;try{await task.destroy();}catch{}}}
