@@ -1740,6 +1740,9 @@ textarea {
 .review-photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .review-photos img{width:100%;height:150px;object-fit:contain;background:#eee}
 #reviewDialog details{border-top:1px solid #ddd;padding:12px 0}
+#reviewDialog section input[type="checkbox"]{appearance:auto;width:18px;height:18px;cursor:pointer}
+#reviewDialog section select,#reviewDialog section input:not([type="checkbox"]){color:#222;background:#fff;border:1px solid #888;padding:8px}
+#reviewDialog section textarea{min-height:60px}
 </style>
  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
 </head>
@@ -2092,7 +2095,7 @@ textarea {
   </div>
 
 <dialog id="reviewDialog" aria-labelledby="reviewTitle">
- <h2 id="reviewTitle">Revisão editorial</h2>
+ <h2 id="reviewTitle">Revisão editorial · V64.1.1</h2>
  <p id="reviewSource"></p><p id="reviewProgress" role="status"></p>
  <p>Conferência de textos e imagens recuperados do PDF original. Nenhum material será alterado ou publicado.</p>
  <button class="btn" id="reviewClose">Fechar / cancelar</button>
@@ -2750,6 +2753,38 @@ function reviewImageCanvas(img,lib){
  thumb.getContext('2d').drawImage(canvas,0,0,thumb.width,thumb.height);
  canvas.width=canvas.height=0;return thumb;
 }
+// ===== V64.1 — Organização assistida, sem alterar a extração original =====
+function reviewFingerprint(canvas){
+ const c=document.createElement('canvas');c.width=c.height=16;
+ const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,16,16);ctx.drawImage(canvas,0,0,16,16);
+ return Array.from(ctx.getImageData(0,0,16,16).data).filter((_,i)=>i%4!==3);
+}
+function reviewSimilar(a,b){return a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0)/a.length<8;}
+function reviewOrganize(details,value,images,category){
+ const panel=document.createElement('section');panel.style.cssText='border:1px solid #c5a45e;padding:12px;margin:12px 0;border-radius:6px';
+ const title=document.createElement('h3');title.textContent='Organização para conferência';panel.append(title);details.append(panel);
+ const note=document.createElement('p');note.textContent='Sugestões automáticas: confira nomes, campos e fotos. Nenhuma associação é confirmada automaticamente.';panel.append(note);
+ const candidates=[];
+ for(const img of images){
+  const duplicate=candidates.find(x=>Math.abs(x.ratio-img.ratio)<0.08&&reviewSimilar(x.hash,img.hash));
+  if(duplicate){img.caption.textContent+=' · possível duplicata';if(img.pixels>duplicate.pixels){duplicate.caption.textContent+=' · versão menor';candidates.splice(candidates.indexOf(duplicate),1,img);} }
+  else candidates.push(img);
+ }
+ const fields=/\b(Descrição|Endereço|Site|Telefone|E-mail|Email|Culinária|Custo Médio|Valor Médio|Entrada|Estrela Michelin|Horário)\s*:/gi;
+ const matches=[...value.matchAll(fields)];const groups=[];let group=null;
+ for(let i=0;i<matches.length;i++){
+  const m=matches[i],key=m[1],v=value.slice(m.index+m[0].length,matches[i+1]?.index??value.length).trim();
+  if(!group||key.toLowerCase()==='descrição'){group=[];groups.push(group);}group.push([key,v]);
+ }
+ const gallery=document.createElement('div');gallery.className='review-photos';panel.append(gallery);
+ const usable=[];
+ for(const img of candidates){const f=document.createElement('figure'),pic=document.createElement('img'),label=document.createElement('label'),check=document.createElement('input');pic.src=img.src;check.type='checkbox';check.checked=true;label.append(check,document.createTextNode(' Foto '+(usable.length+1)+' — incluir'));f.append(pic,label);gallery.append(f);usable.push({img,check});}
+ const refresh=()=>{for(const sel of panel.querySelectorAll('select')){const old=sel.value;sel.replaceChildren(new Option('Sem associação',''));usable.forEach((x,i)=>{if(x.check.checked)sel.add(new Option('Foto '+(i+1),String(i)));});sel.value=Array.from(sel.options).some(o=>o.value===old)?old:'';if(sel.onchange)sel.onchange();}};
+ usable.forEach(x=>x.check.onchange=refresh);
+ if(!groups.length){const p=document.createElement('p');p.textContent='Nenhum campo reconhecido nesta página. Confira o texto original acima.';panel.append(p);}
+ groups.forEach((g,i)=>{const card=document.createElement('div');card.style.cssText='border-top:1px solid #ddd;padding:10px 0';const h=document.createElement('strong');h.textContent='Bloco '+(i+1)+' — conferir indicação';card.append(h);const name=document.createElement('input');name.placeholder='Nome da indicação (conferir no original)';name.style.cssText='display:block;width:100%;margin:6px 0';card.append(name);for(const [key,v] of g){const label=document.createElement('label');label.textContent=key;const a=document.createElement('textarea');a.value=v;a.rows=2;a.style.cssText='display:block;width:100%;min-height:45px;height:60px';label.append(a);card.append(label);}const sel=document.createElement('select');sel.setAttribute('aria-label','Fotografia da indicação '+(i+1));const preview=document.createElement('img');preview.style.cssText='display:block;max-width:180px;max-height:120px';sel.onchange=()=>{if(sel.value===''||!usable[Number(sel.value)]){preview.removeAttribute('src');return;}preview.src=usable[Number(sel.value)].img.src;};card.append(sel,preview);panel.append(card);});refresh();
+}
+
 async function startEditorialReview(row){
  stopReview();const run=reviewRun;let task;
  const root=$('reviewResults'),status=$('reviewProgress');root.replaceChildren();
@@ -2771,16 +2806,23 @@ async function startEditorialReview(row){
     const value=text.items.map(i=>typeof i.str==='string'?i.str+(i.hasEOL?'\n':' '):'').join('').trim();chars=value.length;if(chars)textPages++;
     const area=document.createElement('textarea');area.readOnly=true;area.value=value;area.setAttribute('aria-label','Texto extraído da página '+n);details.append(area);
     const photos=document.createElement('div');photos.className='review-photos';details.append(photos);
-    const ops=await pg.getOperatorList();if(run!==reviewRun)return;const seen=new Set();
+    const ops=await pg.getOperatorList();if(run!==reviewRun)return;const seen=new Set(), organizedImages=[];
     for(let i=0;i<ops.fnArray.length;i++){
      if(run!==reviewRun)return;
      const op=ops.fnArray[i],args=ops.argsArray[i];let img;
      if(op===lib.OPS.paintImageXObject||op===lib.OPS.paintImageXObjectRepeat){const key=args[0];if(seen.has(key))continue;seen.add(key);img=await reviewImageObject(pg,key);}
      else if(op===lib.OPS.paintInlineImageXObject)img=args[0];else continue;
      if(run!==reviewRun)return;
-     try{const canvas=reviewImageCanvas(img,lib);if(!canvas)continue;const figure=document.createElement('figure'),image=document.createElement('img'),caption=document.createElement('figcaption');image.src=canvas.toDataURL('image/png');image.alt='Imagem recuperada '+(count+1);caption.textContent=img.width+' × '+img.height+' px (original)';figure.append(image,caption);photos.append(figure);count++;canvas.width=canvas.height=0;}catch{}
+     try{const canvas=reviewImageCanvas(img,lib);if(!canvas)continue;const figure=document.createElement('figure'),image=document.createElement('img'),caption=document.createElement('figcaption');image.src=canvas.toDataURL('image/png');image.alt='Imagem recuperada '+(count+1);caption.textContent=img.width+' × '+img.height+' px (original)';figure.append(image,caption);photos.append(figure);organizedImages.push({src:image.src,hash:reviewFingerprint(canvas),ratio:img.width/img.height,pixels:img.width*img.height,caption});count++;canvas.width=canvas.height=0;}catch{}
     }
     if(!count)photos.textContent='Nenhuma imagem raster individual recuperada nesta página.';
+    // V64.1.1 — Organização isolada da extração; diagnóstico visível por página.
+    try{
+     reviewOrganize(details,value,organizedImages,row.category);
+     const diagnostic=document.createElement('p');diagnostic.textContent='V64.1.1 · Organização carregada: '+organizedImages.length+' imagens analisadas.';details.append(diagnostic);
+    }catch(error){
+     const diagnostic=document.createElement('p');diagnostic.setAttribute('role','alert');diagnostic.style.color='#a12626';diagnostic.textContent='V64.1.1 · Falha na organização: '+(error.message||String(error));details.append(diagnostic);
+    }
     pg.cleanup();
    }catch(e){if(run!==reviewRun)return;failed++;const msg=document.createElement('p');msg.textContent='Extração parcial: '+(e.message||String(e));details.append(msg);}
    totalImages+=count;heading.textContent='Página '+n+' · '+chars+' caracteres · '+count+' imagens';
