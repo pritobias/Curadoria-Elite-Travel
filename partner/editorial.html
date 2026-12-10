@@ -1732,6 +1732,14 @@ textarea {
 .library-cover canvas{width:100%;height:100%;object-fit:contain}
 .library-info{display:grid;gap:9px;overflow-wrap:anywhere}.library-info h3{margin:0;font-size:16px}.library-info button{white-space:normal;padding:8px}.library-info small{color:#666}
 @media(max-width:850px){.layout.library-mode{display:block}.library-grid{grid-template-columns:1fr}}
+
+/* V63 — Conferência da extração */
+#reviewDialog{width:min(1000px,94vw);max-height:88vh;overflow:auto;background:#fff;color:#222;border:1px solid #c5a45e;border-radius:12px;padding:22px}
+#reviewDialog::backdrop{background:#0009}
+#reviewDialog textarea{width:100%;min-height:180px;color:#222;background:#fff;border:1px solid #aaa;padding:10px;box-sizing:border-box}
+.review-photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.review-photos img{width:100%;height:150px;object-fit:contain;background:#eee}
+#reviewDialog details{border-top:1px solid #ddd;padding:12px 0}
 </style>
  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
 </head>
@@ -2082,6 +2090,14 @@ textarea {
     </button>
    </div>
   </div>
+
+<dialog id="reviewDialog" aria-labelledby="reviewTitle">
+ <h2 id="reviewTitle">Revisão editorial</h2>
+ <p id="reviewSource"></p><p id="reviewProgress" role="status"></p>
+ <p>Conferência de textos e imagens recuperados do PDF original. Nenhum material será alterado ou publicado.</p>
+ <button class="btn" id="reviewClose">Fechar / cancelar</button>
+ <div id="reviewResults"></div>
+</dialog>
   <script>
    /* ============================================================
       ESTÚDIO EDITORIAL — LÓGICA (JAVASCRIPT)
@@ -2679,7 +2695,7 @@ function drawLibrary(){
   const category=document.createElement('div');category.textContent=r.category;info.append(category);
   const edition=document.createElement('small');edition.textContent=r.year?'Edição '+r.year:'Edição não informada';info.append(edition);
   const view=document.createElement('button');view.className='btn dark';view.textContent='Visualizar PDF';view.onclick=()=>window.open(libraryUrl(r.pdf_url),'_blank','noopener,noreferrer');info.append(view);
-  const review=document.createElement('button');review.className='btn gold';review.textContent='Iniciar revisão';review.onclick=()=>modal('Revisão editorial',r.city_label+' · '+r.category+' — A extração e a revisão serão habilitadas nas próximas versões. O PDF original permanece intacto.');info.append(review);
+  const review=document.createElement('button');review.className='btn gold';review.textContent='Iniciar revisão';review.onclick=()=>startEditorialReview(r);info.append(review);
   card.append(info);root.append(card);libraryObserver.observe(cover);
  }
 }
@@ -2696,6 +2712,82 @@ async function renderLibraryCover(cover){
   if(cover.isConnected)cover.replaceChildren(canvas);
  }catch(e){if(cover.isConnected)cover.textContent='Capa indisponível · visualize o PDF';}
  finally{if(task)try{await task.destroy();}catch{}}
+}
+
+// ===== V63 — Extração diagnóstica do PDF original (somente leitura) =====
+let reviewRun=0, reviewTask=null;
+const reviewDialog=$('reviewDialog');
+function stopReview(){
+ reviewRun++;
+ const task=reviewTask;reviewTask=null;
+ if(task)Promise.resolve(task.destroy()).catch(()=>{});
+}
+$('reviewClose').onclick=()=>reviewDialog.close();
+reviewDialog.addEventListener('close',()=>{stopReview();$('reviewResults').replaceChildren();});
+function reviewImageObject(page,key){
+ const store=String(key).startsWith('g_')?page.commonObjs:page.objs;
+ return new Promise(resolve=>{
+  const timer=setTimeout(()=>resolve(null),2500);
+  try{store.get(key,obj=>{clearTimeout(timer);resolve(obj);});}catch{clearTimeout(timer);resolve(null);}
+ });
+}
+function reviewImageCanvas(img,lib){
+ if(!img||!img.width||!img.height||img.width<100||img.height<100)return null;
+ const canvas=document.createElement('canvas');
+ canvas.width=img.width;canvas.height=img.height;
+ const ctx=canvas.getContext('2d');
+ if(img.bitmap){ctx.drawImage(img.bitmap,0,0);}
+ else if(img.data){
+  const pixels=ctx.createImageData(img.width,img.height),src=img.data,dst=pixels.data;
+  if(img.kind===lib.ImageKind.RGBA_32BPP){dst.set(src);}
+  else if(img.kind===lib.ImageKind.RGB_24BPP){for(let i=0,j=0;i<dst.length;i+=4,j+=3){dst[i]=src[j];dst[i+1]=src[j+1];dst[i+2]=src[j+2];dst[i+3]=255;}}
+  else if(img.kind===lib.ImageKind.GRAYSCALE_1BPP){const stride=Math.ceil(img.width/8);for(let y=0;y<img.height;y++)for(let x=0;x<img.width;x++){const v=(src[y*stride+(x>>3)]&(128>>(x&7)))?255:0,i=(y*img.width+x)*4;dst[i]=dst[i+1]=dst[i+2]=v;dst[i+3]=255;}}
+  else return null;
+  ctx.putImageData(pixels,0,0);
+ }else return null;
+ const thumb=document.createElement('canvas'),scale=Math.min(1,1200/Math.max(canvas.width,canvas.height));
+ thumb.width=Math.max(1,Math.round(canvas.width*scale));thumb.height=Math.max(1,Math.round(canvas.height*scale));
+ thumb.getContext('2d').drawImage(canvas,0,0,thumb.width,thumb.height);
+ canvas.width=canvas.height=0;return thumb;
+}
+async function startEditorialReview(row){
+ stopReview();const run=reviewRun;let task;
+ const root=$('reviewResults'),status=$('reviewProgress');root.replaceChildren();
+ $('reviewSource').textContent=row.city_label+' · '+row.category+' · '+(row.year||'');
+ status.textContent='Verificando acesso e abrindo PDF…';
+ if(!reviewDialog.open)reviewDialog.showModal();
+ try{
+  await requireEditorialOwner();const lib=await libraryPdf();if(run!==reviewRun)return;
+  task=lib.getDocument({url:libraryUrl(row.pdf_url),isEvalSupported:false});reviewTask=task;
+  const pdf=await task.promise;let totalImages=0,textPages=0,failed=0;
+  for(let n=1;n<=pdf.numPages;n++){
+   if(run!==reviewRun)return;
+   status.textContent='Extraindo página '+n+' de '+pdf.numPages+'…';
+   const details=document.createElement('details'),heading=document.createElement('summary');details.append(heading);root.append(details);
+   let count=0,chars=0;
+   try{
+    const pg=await pdf.getPage(n);if(run!==reviewRun)return;
+    const text=await pg.getTextContent();if(run!==reviewRun)return;
+    const value=text.items.map(i=>typeof i.str==='string'?i.str+(i.hasEOL?'\n':' '):'').join('').trim();chars=value.length;if(chars)textPages++;
+    const area=document.createElement('textarea');area.readOnly=true;area.value=value;area.setAttribute('aria-label','Texto extraído da página '+n);details.append(area);
+    const photos=document.createElement('div');photos.className='review-photos';details.append(photos);
+    const ops=await pg.getOperatorList();if(run!==reviewRun)return;const seen=new Set();
+    for(let i=0;i<ops.fnArray.length;i++){
+     if(run!==reviewRun)return;
+     const op=ops.fnArray[i],args=ops.argsArray[i];let img;
+     if(op===lib.OPS.paintImageXObject||op===lib.OPS.paintImageXObjectRepeat){const key=args[0];if(seen.has(key))continue;seen.add(key);img=await reviewImageObject(pg,key);}
+     else if(op===lib.OPS.paintInlineImageXObject)img=args[0];else continue;
+     if(run!==reviewRun)return;
+     try{const canvas=reviewImageCanvas(img,lib);if(!canvas)continue;const figure=document.createElement('figure'),image=document.createElement('img'),caption=document.createElement('figcaption');image.src=canvas.toDataURL('image/png');image.alt='Imagem recuperada '+(count+1);caption.textContent=img.width+' × '+img.height+' px (original)';figure.append(image,caption);photos.append(figure);count++;canvas.width=canvas.height=0;}catch{}
+    }
+    if(!count)photos.textContent='Nenhuma imagem raster individual recuperada nesta página.';
+    pg.cleanup();
+   }catch(e){if(run!==reviewRun)return;failed++;const msg=document.createElement('p');msg.textContent='Extração parcial: '+(e.message||String(e));details.append(msg);}
+   totalImages+=count;heading.textContent='Página '+n+' · '+chars+' caracteres · '+count+' imagens';
+  }
+  if(run===reviewRun)status.textContent='Conferência concluída: '+pdf.numPages+' páginas, '+textPages+' com texto, '+totalImages+' imagens recuperadas, '+failed+' páginas com falhas. Imagens vetoriais, máscaras e textos rasterizados podem não ser recuperados.';
+ }catch(e){if(run===reviewRun)status.textContent='Não foi possível concluir: '+(e.message||String(e));}
+ finally{if(task&&reviewTask===task){reviewTask=null;try{await task.destroy();}catch{}}}
 }
 $('libraryReload').onclick=loadLibrary;
 $('librarySearch').oninput=drawLibrary;$('libraryCategory').onchange=drawLibrary;$('libraryYear').onchange=drawLibrary;
