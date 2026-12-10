@@ -1715,6 +1715,18 @@ textarea {
 
 /* V57 — navegação contextual */
 [hidden]{display:none!important}
+/* V62 — Biblioteca Editorial */
+.layout.library-mode{grid-template-columns:68px 290px minmax(0,1fr)}
+.library-mode .pages,.library-mode .toolbar{display:none}
+#libraryAcervo{width:100%;max-width:1600px;margin:auto;color:inherit}
+.library-filters{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+.library-filters input,.library-filters select{min-width:120px;flex:1;padding:10px;border:1px solid #aaa;border-radius:7px;background:#fff;color:#222}
+.library-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:14px}
+.library-card{display:grid;grid-template-columns:42% minmax(0,1fr);gap:12px;padding:12px;border:1px solid #c5a45e;border-radius:10px;background:#fff;color:#222;align-items:start}
+.library-cover{aspect-ratio:210/297;background:#eee;display:grid;place-items:center;overflow:hidden;text-align:center;font-size:12px;color:#666;border-radius:4px}
+.library-cover canvas{width:100%;height:100%;object-fit:contain}
+.library-info{display:grid;gap:9px;overflow-wrap:anywhere}.library-info h3{margin:0;font-size:16px}.library-info button{white-space:normal;padding:8px}.library-info small{color:#666}
+@media(max-width:850px){.layout.library-mode{display:block}.library-grid{grid-template-columns:1fr}}
 </style>
  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
 </head>
@@ -2029,6 +2041,11 @@ textarea {
       Ajustar visualização
      </button>
     </div>
+    <section id="libraryAcervo" hidden>
+      <h2>Acervo original</h2><p id="libraryStatus" role="status">Entre com sua conta administrativa.</p>
+      <div class="library-filters"><input id="librarySearch" placeholder="Buscar destino…" aria-label="Buscar destino"><select id="libraryCategory" aria-label="Categoria"><option value="">Todas as categorias</option></select><select id="libraryYear" aria-label="Edição"><option value="">Todas as edições</option></select><button id="libraryReload" class="btn dark">Atualizar acervo</button></div>
+      <div id="libraryGrid" class="library-grid"></div>
+    </section>
     <div id="sheetContainer">
      <div class="sheet institutional">
       <h1>
@@ -2226,7 +2243,7 @@ function show(sectionName){
   $('contextActions').hidden=!['editor','images','ai','history'].includes(sectionName);
   $('contextActions').querySelectorAll('button').forEach(b=>{b.hidden=!!activeModel&&['ai','history'].includes(b.dataset.section);b.classList.toggle('active',b.dataset.section===sectionName)});
   document.querySelectorAll('.rail button').forEach(b=>b.classList.toggle('active',b.dataset.section===(activeModel||sectionName==='new'?'models':contextual?'library':sectionName)));
-  if(sectionName==='library')listProjects();
+  if(sectionName==='library'){listProjects();if(typeof libraryReady!=='undefined'&&libraryReady)loadLibrary();}
   if(sectionName==='models')listModels();
   if(sectionName==='model'&&activeModel)$('modelTitle').textContent=activeModel.category+' — Modelo original';
   if(sectionName==='ai')prompt();if(sectionName==='editor')editFields();render();
@@ -2352,7 +2369,12 @@ function renderTourismCover(p) {
     '</div>';
 }
 
-function render(){const p=current();$('documentTitle').textContent=activeModel?activeModel.category+' · Modelo original':p?p.category+' · '+p.city+' · Edição '+p.year:'Biblioteca Editorial';$('pageLabel').textContent=p&&['Atrações Turísticas','Gastronomia','Vida Noturna','Endereços para Compras','Sugestões de Presentes'].includes(p.category)?'Página '+(page+1)+' de 11 · '+types[page]:'Biblioteca / projeto';$('pagesTitle').textContent=p?'Páginas do material':'Páginas';$('preview').disabled=!p;$('export').disabled=!p; if(pdfUrl){$('sheetContainer').innerHTML='<iframe class="pdf-viewer" title="PDF de referência" src="'+pdfUrl+'"></iframe>';return}if(!p){$('sheetContainer').innerHTML='<div class="sheet institutional"><h1>Biblioteca Editorial</h1></div>';return}if(isCity(p)){$('pageLabel').textContent='Página '+(page+1)+' de 23 · '+cityPages[page];return cityRender(p)}if(!['Atrações Turísticas','Gastronomia','Vida Noturna','Endereços para Compras','Sugestões de Presentes'].includes(p.category)){$('sheetContainer').innerHTML='<div class="sheet institutional"><h1>'+escapeHtml(p.category)+'</h1><h2>'+escapeHtml(p.city)+'</h2><p>Projeto criado. Modelo gráfico ainda não implementado.</p></div>';$('pageList').innerHTML='';return}let content='';if(page>=5&&page<=8&&p.category==='Vida Noturna'){
+function render(){
+ const libraryVisible=section==='library'&&!pdfUrl;
+ document.querySelector('.layout').classList.toggle('library-mode',libraryVisible);
+ $('libraryAcervo').hidden=!libraryVisible;$('sheetContainer').hidden=libraryVisible;
+ if(libraryVisible){$('documentTitle').textContent='Biblioteca Editorial';$('preview').disabled=true;$('export').disabled=true;return;}
+ const p=current();$('documentTitle').textContent=activeModel?activeModel.category+' · Modelo original':p?p.category+' · '+p.city+' · Edição '+p.year:'Biblioteca Editorial';$('pageLabel').textContent=p&&['Atrações Turísticas','Gastronomia','Vida Noturna','Endereços para Compras','Sugestões de Presentes'].includes(p.category)?'Página '+(page+1)+' de 11 · '+types[page]:'Biblioteca / projeto';$('pagesTitle').textContent=p?'Páginas do material':'Páginas';$('preview').disabled=!p;$('export').disabled=!p; if(pdfUrl){$('sheetContainer').innerHTML='<iframe class="pdf-viewer" title="PDF de referência" src="'+pdfUrl+'"></iframe>';return}if(!p){$('sheetContainer').innerHTML='<div class="sheet institutional"><h1>Biblioteca Editorial</h1></div>';return}if(isCity(p)){$('pageLabel').textContent='Página '+(page+1)+' de 23 · '+cityPages[page];return cityRender(p)}if(!['Atrações Turísticas','Gastronomia','Vida Noturna','Endereços para Compras','Sugestões de Presentes'].includes(p.category)){$('sheetContainer').innerHTML='<div class="sheet institutional"><h1>'+escapeHtml(p.category)+'</h1><h2>'+escapeHtml(p.city)+'</h2><p>Projeto criado. Modelo gráfico ainda não implementado.</p></div>';$('pageList').innerHTML='';return}let content='';if(page>=5&&page<=8&&p.category==='Vida Noturna'){
   // MODELO COMPARTILHADO: todas as quatro páginas usam exatamente a mesma composição.
   const cards=nightlifeEntries(p).slice((page-5)*3,(page-5)*3+3).map((a,i)=>{
     const ix=(page-5)*3+i;
@@ -2615,6 +2637,64 @@ function cityRender(p){
  $('sheetContainer').innerHTML='<div class="sheet cg-sheet '+cls+'">'+body+(n>0&&n<22?'<div class="cg-page">Page '+String(n+1).padStart(2,'0')+'</div>':'')+'</div>';renderMini();
 }
 
+// ===== V62 — ACERVO ORIGINAL (somente leitura) =====
+let libraryReady=true,libraryRows=[],libraryGeneration=0,libraryObserver=null,libraryQueue=[],libraryWorkers=0,libraryPdfPromise=null;
+function libraryUrl(value){try{const u=new URL(value);return u.protocol==='https:'?u.href:null;}catch{return null;}}
+function libraryPdf(){
+ if(!libraryPdfPromise)libraryPdfPromise=import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs').then(lib=>{lib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';return lib;}).catch(e=>{libraryPdfPromise=null;throw e;});
+ return libraryPdfPromise;
+}
+function clearLibrary(){libraryGeneration++;libraryObserver?.disconnect();libraryQueue=[];libraryRows=[];$('libraryGrid').replaceChildren();}
+async function loadLibrary(){
+ clearLibrary();const generation=libraryGeneration;$('libraryStatus').textContent='Consultando acervo…';
+ try{
+  await requireEditorialOwner();
+  const {data,error}=await editorialDb.from('curadoria_materials').select('id,category,city_label,pdf_url,year').order('category').order('city_label');
+  if(error)throw error;if(generation!==libraryGeneration)return;
+  libraryRows=(data||[]).filter(r=>r.category&&r.city_label&&libraryUrl(r.pdf_url));
+  for(const [id,field,label] of [['libraryCategory','category','Todas as categorias'],['libraryYear','year','Todas as edições']]){
+   const select=$(id),old=select.value;select.replaceChildren(new Option(label,''));
+   [...new Set(libraryRows.map(r=>String(r[field]??'')).filter(Boolean))].sort().forEach(v=>select.add(new Option(v,v)));select.value=[...select.options].some(o=>o.value===old)?old:'';
+  }
+  drawLibrary();
+ }catch(e){if(generation===libraryGeneration)$('libraryStatus').textContent='Acervo indisponível: '+(e.message||String(e));}
+}
+function drawLibrary(){
+ libraryObserver?.disconnect();libraryQueue=[];const root=$('libraryGrid');root.replaceChildren();
+ const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const query=norm($('librarySearch').value),cat=$('libraryCategory').value,year=$('libraryYear').value;
+ const rows=libraryRows.filter(r=>norm(r.city_label).includes(query)&&(!cat||r.category===cat)&&(!year||String(r.year)===year));
+ $('libraryStatus').textContent=rows.length+' de '+libraryRows.length+' materiais do acervo';
+ libraryObserver=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){libraryObserver.unobserve(entry.target);libraryQueue.push(entry.target);pumpLibrary();}},{rootMargin:'150px'});
+ for(const r of rows){
+  const card=document.createElement('article');card.className='library-card';
+  const cover=document.createElement('div');cover.className='library-cover';cover.textContent='Carregando capa…';cover.dataset.url=libraryUrl(r.pdf_url);card.append(cover);
+  const info=document.createElement('div');info.className='library-info';
+  const title=document.createElement('h3');title.textContent=r.city_label;info.append(title);
+  const category=document.createElement('div');category.textContent=r.category;info.append(category);
+  const edition=document.createElement('small');edition.textContent=r.year?'Edição '+r.year:'Edição não informada';info.append(edition);
+  const view=document.createElement('button');view.className='btn dark';view.textContent='Visualizar PDF';view.onclick=()=>window.open(libraryUrl(r.pdf_url),'_blank','noopener,noreferrer');info.append(view);
+  const review=document.createElement('button');review.className='btn gold';review.textContent='Iniciar revisão';review.onclick=()=>modal('Revisão editorial',r.city_label+' · '+r.category+' — A extração e a revisão serão habilitadas nas próximas versões. O PDF original permanece intacto.');info.append(review);
+  card.append(info);root.append(card);libraryObserver.observe(cover);
+ }
+}
+function pumpLibrary(){while(libraryWorkers<2&&libraryQueue.length){const cover=libraryQueue.shift();if(!cover.isConnected)continue;libraryWorkers++;renderLibraryCover(cover).finally(()=>{libraryWorkers--;pumpLibrary();});}}
+async function renderLibraryCover(cover){
+ let task;
+ try{
+  const lib=await libraryPdf();if(!cover.isConnected)return;
+  task=lib.getDocument({url:cover.dataset.url,disableAutoFetch:true,disableStream:true,isEvalSupported:false});
+  const pdf=await task.promise;if(!cover.isConnected)return;
+  const first=await pdf.getPage(1),base=first.getViewport({scale:1}),viewport=first.getViewport({scale:360/base.width});
+  const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+  await first.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+  if(cover.isConnected)cover.replaceChildren(canvas);
+ }catch(e){if(cover.isConnected)cover.textContent='Capa indisponível · visualize o PDF';}
+ finally{if(task)try{await task.destroy();}catch{}}
+}
+$('libraryReload').onclick=loadLibrary;
+$('librarySearch').oninput=drawLibrary;$('libraryCategory').onchange=drawLibrary;$('libraryYear').onchange=drawLibrary;
+
 load();$('closeModal').onclick=()=>$('modal').classList.remove('open');document.querySelectorAll('[data-section]').forEach(b=>b.onclick=()=>{closePdf();show(b.dataset.section)});$('createFromLibrary').onclick=()=>show('models');
 $('contextBack').onclick=()=>show(activeModel?'model':'library');
 $('editModel').onclick=()=>show('editor');
@@ -2650,7 +2730,7 @@ $('editorialLoginForm').onsubmit=async event=>{
   try{
     const {error}=await editorialDb.auth.signInWithPassword({email:$('editorialEmail').value.trim(),password:$('editorialPassword').value});
     if(error)throw error;
-    $('editorialPassword').value='';await refreshEditorialAccount();
+    $('editorialPassword').value='';await refreshEditorialAccount();if(section==='library')loadLibrary();
   }catch(error){$('editorialLoginMessage').textContent=error.message||String(error);}
   finally{$('editorialSignIn').disabled=false;}
 };
@@ -2659,7 +2739,7 @@ $('editorialSignOut').onclick=async()=>{
   if(!confirm('Sair da conta compartilhada com o CRM? Alterações de modelos ainda não salvas podem ser perdidas.'))return;
   try{
     const {error}=await editorialDb.auth.signOut({scope:'local'});if(error)throw error;
-    loadedModels.clear();modelDrafts.clear();activeModel=null;show('models');
+    clearLibrary();loadedModels.clear();modelDrafts.clear();activeModel=null;show('models');
     $('status').textContent='Sessão encerrada';await refreshEditorialAccount();
   }catch(error){$('editorialLoginMessage').textContent=error.message||String(error);}
 };
