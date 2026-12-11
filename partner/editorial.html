@@ -2098,7 +2098,7 @@ textarea {
   </div>
 
 <dialog id="reviewDialog" aria-labelledby="reviewTitle">
- <h2 id="reviewTitle">Revisão editorial · V64.2.2</h2>
+ <h2 id="reviewTitle">Revisão editorial · V64.2.3</h2>
  <p id="reviewSource"></p><p id="reviewProgress" role="status"></p>
  <p>Conferência de textos e imagens recuperados do PDF original. Nenhum material será alterado ou publicado.</p>
  <button class="btn" id="reviewClose">Fechar / cancelar</button>
@@ -2816,7 +2816,9 @@ $('reviewSave').onclick=async()=>{
    pages[panel.dataset.reviewPage]={checks:[...panel.querySelectorAll('input[type=checkbox]')].map(x=>x.checked),values:[...panel.querySelectorAll('input:not([type=checkbox]),textarea,select')].map(x=>x.value)};
   }
   if(!Object.keys(pages).length)throw new Error('Nenhuma página organizada para salvar.');
-  const editCounter=reviewEditCounter,draft={pages,organizationVersion:2,savedAt:new Date().toISOString()};
+  const editCounter=reviewEditCounter,draft={pages,organizationVersion:3,savedAt:new Date().toISOString()};
+  const previous=await reviewStorage('readonly',key);
+  if(previous&&previous.organizationVersion!==3)await reviewStorage('readwrite',key+'|backup|'+(previous.savedAt||'anterior'),previous);
   await reviewStorage('readwrite',key,draft);
   const stored=await reviewStorage('readonly',key);
   if(!stored||stored.savedAt!==draft.savedAt||JSON.stringify(stored.pages)!==JSON.stringify(draft.pages))throw new Error('Não foi possível confirmar os dados gravados.');
@@ -2824,9 +2826,9 @@ $('reviewSave').onclick=async()=>{
  }catch(e){if(run===reviewRun)reviewFeedback('Não foi possível confirmar o salvamento: '+(e?.message||String(e)),'#a12622');}
  finally{reviewSaving=false;if(run===reviewRun){button.disabled=false;button.textContent='Salvar revisão';$('reviewClose').disabled=false;}}
 };
-// V64.2.2 — Separação de indicações por posição e campos repetidos.
+// V64.2.3 — Separação de indicações por posição e campos repetidos.
 function reviewGroups(value,items){
- // V64.2.2 — Reconstrói linhas por coluna e encerra cada indicação após seus campos.
+ // V64.2.3 — Reconstrói linhas por coluna e encerra cada indicação após seus campos.
  const fieldPattern=/\b(Descrição|Endereço|Site|Telefone|E-mail|Email|Culinária|Custo Médio|Valor Médio|Entrada|Estrela Michelin|Horário|Preço Médio|Prêmio|Reconhecimento)\s*:/gi;
  const parse=source=>{
   source=source.replace(/\bEndereço\s*:\s*Endereço\s*:/gi,'Endereço:');
@@ -2878,20 +2880,37 @@ function reviewGroups(value,items){
  }
  return result.sort((a,b)=>Math.abs(a.y-b.y)<65?a.x-b.x:b.y-a.y).map(r=>r.g);
 }
+// V64.2.3 — Quatro indicações nas páginas de listagem do City Guide.
+function reviewCitySlots(groups,category,pageNumber){
+ const city=String(category).trim().toLowerCase()==='city guide';
+ const listing=city&&([8,9,10,15,16,17].includes(Number(pageNumber)));
+ if(!listing)return {groups,unassigned:[],listing:false};
+ const field=(g,k)=>g.find(f=>f[0].toLowerCase()===k)?.[1]?.trim()||'';
+ const score=g=>(g.name?4:0)+(field(g,'descrição').length>=35?4:0)+(field(g,'endereço').length>=12?2:0);
+ const ranked=groups.map((g,i)=>({g,i,score:score(g)})).sort((a,b)=>b.score-a.score||a.i-b.i);
+ const chosen=ranked.slice(0,4).sort((a,b)=>a.i-b.i);
+ const unassigned=ranked.slice(4).sort((a,b)=>a.i-b.i).map(x=>x.g);
+ const slots=chosen.map(({g})=>{const copy=g.slice();copy.name=g.name||'';for(const key of ['Descrição','Endereço'])if(!copy.some(f=>f[0].toLowerCase()===key.toLowerCase()))copy.push([key,'']);return copy;});
+ while(slots.length<4)slots.push([['Descrição',''],['Endereço','']]);
+ return {groups:slots,unassigned,listing:true};
+}
 function reviewOrganize(details,value,images,category,pageNumber,textItems=[]){
  const panel=document.createElement('section');panel.dataset.reviewPage=pageNumber;panel.style.cssText='border:1px solid #c5a45e;padding:12px;margin:12px 0;border-radius:6px';
  const title=document.createElement('h3');title.textContent='Organização para conferência';panel.append(title);details.append(panel);
  const note=document.createElement('p');note.textContent='Sugestões automáticas: confirme nomes, campos e fotos no PDF original. As associações não são verificadas. Confira também os limites dos textos de cada bloco.';panel.append(note);
  const candidates=[];
  for(const img of images){const duplicate=candidates.find(x=>Math.abs(x.ratio-img.ratio)<0.12&&reviewSimilar(x.hash,img.hash));if(duplicate){img.caption.textContent+=' · possível duplicata';if(img.pixels>duplicate.pixels){duplicate.caption.textContent+=' · versão menor';candidates.splice(candidates.indexOf(duplicate),1,img);}}else candidates.push(img);}
- const groups=reviewGroups(value,textItems);
+ const organized=reviewCitySlots(reviewGroups(value,textItems),category,pageNumber);
+ const groups=organized.groups;
+ if(organized.listing){note.textContent+=' City Guide: quatro indicações nesta página. Campos incompletos exigem conferência.';}
+ if(organized.unassigned.length){const extra=document.createElement('details');const heading=document.createElement('summary');heading.textContent='Fragmentos sem associação — conferir no PDF original ('+organized.unassigned.length+')';extra.append(heading);const raw=document.createElement('pre');raw.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';raw.textContent=organized.unassigned.map(g=>[g.name||'',...g.map(f=>f[0]+': '+f[1])].filter(Boolean).join('\n')).join('\n\n');extra.append(raw);panel.append(extra);note.textContent+=' Fragmentos excedentes foram preservados separadamente, sem associação automática.';}
  const gallery=document.createElement('div');gallery.className='review-photos';panel.append(gallery);const usable=[];
  for(const img of candidates){const f=document.createElement('figure'),pic=document.createElement('img'),label=document.createElement('label'),check=document.createElement('input');pic.src=img.src;check.type='checkbox';const pale=img.hash.filter(v=>v>235).length/img.hash.length>.88;const institutional=pale&&img.ratio>.65&&img.ratio<.76;check.checked=!institutional;label.append(check,document.createTextNode(' Foto '+(usable.length+1)+(institutional?' — possível elemento institucional':' — incluir')));f.append(pic,label);gallery.append(f);usable.push({img,check});}
  const refresh=()=>{for(const sel of panel.querySelectorAll('select')){const old=sel.value;sel.replaceChildren(new Option('Sem associação',''));usable.forEach((x,i)=>{if(x.check.checked)sel.add(new Option('Foto '+(i+1),String(i)));});sel.value=Array.from(sel.options).some(o=>o.value===old)?old:'';sel.onchange?.();}};
  usable.forEach(x=>x.check.onchange=refresh);
  if(!groups.length){const p=document.createElement('p');p.textContent='Nenhum campo reconhecido nesta página. Confira o texto original.';panel.append(p);}
  groups.forEach((g,i)=>{const card=document.createElement('div');card.style.cssText='border-top:1px solid #ddd;padding:10px 0';const h=document.createElement('strong');h.textContent='Bloco '+(i+1)+' — conferir indicação';card.append(h);const name=document.createElement('input');name.placeholder='Nome da indicação (conferir no original)';name.style.cssText='display:block;width:100%;margin:6px 0';const desc=g.find(x=>x[0].toLowerCase()==='descrição')?.[1]||'';const guess=desc.match(/^(?:O |A |Os |As )?(.{2,65}?)\s+(?:convida|oferece|apresenta|é conhecido|é conhecida|é um|é uma|se destaca|celebra)\b/i);if(g.name)name.value=g.name;else if(guess)name.value=guess[1].replace(/\s+/g,' ').trim();card.append(name);for(const [key,raw] of g){const label=document.createElement('label');label.textContent=key;const a=document.createElement('textarea');a.value=raw;if(name.value&&key.toLowerCase()!=='descrição'){const lines=raw.split('\n');if(lines.length>1&&lines.at(-1).trim().toLocaleLowerCase()===name.value.toLocaleLowerCase())a.value=lines.slice(0,-1).join('\n').trim();}a.rows=2;a.style.cssText='display:block;width:100%;min-height:45px;height:60px';label.append(a);card.append(label);}const sel=document.createElement('select');sel.setAttribute('aria-label','Fotografia da indicação '+(i+1));const preview=document.createElement('img');preview.style.cssText='display:block;max-width:180px;max-height:120px';sel.onchange=()=>{if(sel.value===''||!usable[Number(sel.value)]){preview.removeAttribute('src');return;}preview.src=usable[Number(sel.value)].img.src;};card.append(sel,preview);panel.append(card);});refresh();
- const saved=reviewDraft?.organizationVersion===2?reviewDraft?.pages?.[pageNumber]:null;if(reviewDraft&&!saved)note.textContent+=' Rascunho anterior preservado no navegador; campos reorganizados para nova conferência.';if(saved){const checks=[...panel.querySelectorAll('input[type=checkbox]')],values=[...panel.querySelectorAll('input:not([type=checkbox]),textarea,select')];if(checks.length===saved.checks.length&&values.length===saved.values.length){checks.forEach((x,i)=>x.checked=saved.checks[i]);refresh();values.forEach((x,i)=>{x.value=saved.values[i];if(x.tagName==='SELECT')x.onchange();});}else{note.textContent+=' Rascunho incompatível com esta página; confira novamente.';}}
+ const saved=reviewDraft?.organizationVersion===3?reviewDraft?.pages?.[pageNumber]:null;if(reviewDraft&&!saved)note.textContent+=' Rascunho anterior preservado no navegador; campos reorganizados para nova conferência.';if(saved){const checks=[...panel.querySelectorAll('input[type=checkbox]')],values=[...panel.querySelectorAll('input:not([type=checkbox]),textarea,select')];if(checks.length===saved.checks.length&&values.length===saved.values.length){checks.forEach((x,i)=>x.checked=saved.checks[i]);refresh();values.forEach((x,i)=>{x.value=saved.values[i];if(x.tagName==='SELECT')x.onchange();});}else{note.textContent+=' Rascunho incompatível com esta página; confira novamente.';}}
  panel.addEventListener('input',reviewChanged);panel.addEventListener('change',reviewChanged);
 }
 
@@ -2929,9 +2948,9 @@ async function startEditorialReview(row){
     // V64.1.1 — Organização isolada da extração; diagnóstico visível por página.
     try{
      reviewOrganize(details,value,organizedImages,row.category,n,text.items);
-     const diagnostic=document.createElement('p');diagnostic.textContent='V64.2.2 · Organização carregada: '+organizedImages.length+' imagens analisadas.';details.append(diagnostic);
+     const diagnostic=document.createElement('p');diagnostic.textContent='V64.2.3 · Organização carregada: '+organizedImages.length+' imagens analisadas.';details.append(diagnostic);
     }catch(error){
-     const diagnostic=document.createElement('p');diagnostic.setAttribute('role','alert');diagnostic.style.color='#a12626';diagnostic.textContent='V64.2.2 · Falha na organização: '+(error.message||String(error));details.append(diagnostic);
+     const diagnostic=document.createElement('p');diagnostic.setAttribute('role','alert');diagnostic.style.color='#a12626';diagnostic.textContent='V64.2.3 · Falha na organização: '+(error.message||String(error));details.append(diagnostic);
     }
     pg.cleanup();
    }catch(e){if(run!==reviewRun)return;failed++;const msg=document.createElement('p');msg.textContent='Extração parcial: '+(e.message||String(e));details.append(msg);}
