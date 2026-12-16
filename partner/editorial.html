@@ -2098,7 +2098,7 @@ textarea {
   </div>
 
 <dialog id="reviewDialog" aria-labelledby="reviewTitle">
- <h2 id="reviewTitle">Revisão editorial · V64.2.4</h2>
+ <h2 id="reviewTitle">Revisão editorial · V64.2.5</h2>
  <p id="reviewSource"></p><p id="reviewProgress" role="status"></p>
  <p>Conferência de textos e imagens recuperados do PDF original. Nenhum material será alterado ou publicado.</p>
  <button class="btn" id="reviewClose">Fechar / cancelar</button>
@@ -2826,9 +2826,9 @@ $('reviewSave').onclick=async()=>{
  }catch(e){if(run===reviewRun)reviewFeedback('Não foi possível confirmar o salvamento: '+(e?.message||String(e)),'#a12622');}
  finally{reviewSaving=false;if(run===reviewRun){button.disabled=false;button.textContent='Salvar revisão';$('reviewClose').disabled=false;}}
 };
-// V64.2.4 — Separação de indicações por posição e campos repetidos.
+// V64.2.5 — Separação de indicações por posição e campos repetidos.
 function reviewGroups(value,items){
- // V64.2.4 — Reconstrói linhas por coluna e encerra cada indicação após seus campos.
+ // V64.2.5 — Reconstrói linhas por coluna e encerra cada indicação após seus campos.
  const fieldPattern=/\b(Descrição|Endereço|Site|Telefone|E-mail|Email|Culinária|Custo Médio|Valor Médio|Entrada|Estrela Michelin|Horário|Preço Médio|Prêmio|Reconhecimento)\s*:/gi;
  const parse=source=>{
   source=source.replace(/\bEndereço\s*:\s*Endereço\s*:/gi,'Endereço:');
@@ -2880,7 +2880,7 @@ function reviewGroups(value,items){
  }
  return result.sort((a,b)=>Math.abs(a.y-b.y)<65?a.x-b.x:b.y-a.y).map(r=>r.g);
 }
-// V64.2.4 — Quatro indicações nas páginas de listagem do City Guide.
+// V64.2.5 — Quatro indicações nas páginas de listagem do City Guide.
 function reviewCitySlots(groups,category,pageNumber){
  const city=String(category).trim().toLowerCase()==='city guide';
  const listing=city&&([8,9,10,15,16,17].includes(Number(pageNumber)));
@@ -2894,7 +2894,7 @@ function reviewCitySlots(groups,category,pageNumber){
  while(slots.length<4)slots.push([['Descrição',''],['Endereço','']]);
  return {groups:slots,unassigned,listing:true};
 }
-// V64.2.4 — Cartões horizontais: âncoras de descrição e regiões independentes.
+// V64.2.5 — Cartões horizontais: âncoras de descrição e regiões independentes.
 function reviewAttractionRegions(items,viewport){
  const lines=[];
  for(const i of items){if(!i.str?.trim()||!i.transform)continue;const [x,y]=viewport.convertToViewportPoint(i.transform[4],i.transform[5]);lines.push({x,y,t:i.str.trim()});}
@@ -2974,13 +2974,13 @@ async function startEditorialReview(row){
     if(!count)photos.textContent='Nenhuma imagem raster individual recuperada nesta página.';
     // V64.1.1 — Organização isolada da extração; diagnóstico visível por página.
     try{
-     const attraction=norm(row.category).includes('atrac')||norm(row.category).includes('atraç');
+     const attraction=String(row.category??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().includes('atrac');
      const viewport=pg.getViewport({scale:1});
      const regions=attraction?reviewAttractionRegions(text.items,viewport):null;
      if(regions&&regions.length===3){const crops=await reviewRegionPhotos(pg,regions,viewport);reviewOrganize(details,value,crops,row.category,n,text.items,regions);}else reviewOrganize(details,value,organizedImages,row.category,n,text.items);
-     const diagnostic=document.createElement('p');diagnostic.textContent='V64.2.4 · Organização carregada: '+organizedImages.length+' imagens analisadas.';details.append(diagnostic);
+     const diagnostic=document.createElement('p');diagnostic.textContent='V64.2.5 · Organização carregada: '+organizedImages.length+' imagens analisadas.';details.append(diagnostic);
     }catch(error){
-     const diagnostic=document.createElement('p');diagnostic.setAttribute('role','alert');diagnostic.style.color='#a12626';diagnostic.textContent='V64.2.4 · Falha na organização: '+(error.message||String(error));details.append(diagnostic);
+     const diagnostic=document.createElement('p');diagnostic.setAttribute('role','alert');diagnostic.style.color='#a12626';diagnostic.textContent='V64.2.5 · Falha na organização: '+(error.message||String(error));details.append(diagnostic);
     }
     pg.cleanup();
    }catch(e){if(run!==reviewRun)return;failed++;const msg=document.createElement('p');msg.textContent='Extração parcial: '+(e.message||String(e));details.append(msg);}
