@@ -2347,7 +2347,7 @@
   function openOverview(){
     ensureOverviewPopupExists();
     const frame = document.getElementById("overviewFrame");
-    if (frame) frame.src = OVERVIEW_PDF_URL;
+    if (frame) frame.src = OVERVIEW_PDF_URL + '?v=' + Date.now();
     document.getElementById("overviewPopup").classList.add("active");
   }
 
