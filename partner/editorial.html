@@ -3045,6 +3045,20 @@ $('editorialSignOut').onclick=async()=>{
 if(editorialDb){editorialDb.auth.onAuthStateChange(()=>{setTimeout(()=>refreshEditorialAccount(),0);});}
 refreshEditorialAccount();
 
+// Piloto isolado e opt-in. Não integra ainda Novo/Revisar.
+if(new URLSearchParams(location.search).get('editorialPilot')==='1'){
+const pilotId='7152f60a-00f0-4ad2-a92c-12b2e2717935',kind='cet.editorial.qa.owner.v1',dest='QA FICTICIO — NÃO PUBLICAR',cat='Atrações Turísticas';
+const box=document.createElement('section');box.className='panel';box.innerHTML='<h2>Teste privado Editorial — NÃO PUBLICAR</h2><p>Um único rascunho fictício, sem alterar materiais ou modelos.</p><button type="button" id="epCreate">Criar pedido fictício</button> <button type="button" id="epRead">Consultar estado</button><p role="status" id="epStatus">Aguardando consulta.</p>';document.querySelector('#view-library').prepend(box);
+const msg=t=>box.querySelector('#epStatus').textContent=t,fields='id,template_id,destination,category,edition_year,content,status,created_at,updated_at';let busy=false;
+const pid=(q,u)=>q.eq('id',pilotId).eq('destination',dest).eq('content->>kind',kind).eq('content->>test_id',pilotId).eq('content->>owner_id',u.id).eq('content->>synthetic','true');
+const validate=(r,u)=>{if(!r||r.id!==pilotId||r.destination!==dest||r.category!==cat||r.edition_year!==2027||r.content?.owner_id!==u.id||r.content.kind!==kind||r.content.test_id!==pilotId||r.content.synthetic!==true||!['draft','review'].includes(r.status)||r.content.revision!==(r.status==='draft'?1:2))throw Error('Registro fora do escopo do piloto.');return r};
+const load=async(u)=>{const r=await pid(editorialDb.from('editorial_projects').select(fields),u).maybeSingle();if(r.error)throw Error('Consulta não confirmada.');return r.data?validate(r.data,u):null};
+const showPilot=r=>msg(r?(r.status==='draft'?'Pedido fictício registrado; aguardando executor autorizado.':'Resultado fictício recebido; nenhum material comercial alterado.'): 'Nenhum pedido deste teste encontrado.');
+const run=fn=>async()=>{if(busy)return;busy=true;box.querySelectorAll('button').forEach(b=>b.disabled=true);try{const owner=await requireEditorialOwner();await fn(owner)}catch(e){msg('Teste não concluído: '+(e.message||'falha desconhecida'))}finally{busy=false;box.querySelectorAll('button').forEach(b=>b.disabled=false)}};
+box.querySelector('#epCreate').onclick=run(async u=>{const old=await load(u);if(old)return showPilot(old);if(!confirm('Criar um único pedido fictício no ambiente real, sem publicar?'))return;const t=await editorialDb.from('editorial_templates').select('id,revision').eq('template_key','atracoes-turisticas').maybeSingle();if(t.error||!t.data)throw Error('Modelo oficial não encontrado.');const row={id:pilotId,template_id:t.data.id,destination:dest,category:cat,edition_year:2027,status:'draft',content:{kind,test_id:pilotId,batch_id:pilotId,owner_id:u.id,synthetic:true,mode:'revisar',revision:1,template_revision:t.data.revision,original:{destino:dest,itens:[]}}};const r=await editorialDb.from('editorial_projects').insert(row).select(fields).single();if(r.error){msg('Criação não confirmada; use Consultar estado antes de tentar novamente.');return}showPilot(validate(r.data,u))});
+box.querySelector('#epRead').onclick=run(async u=>showPilot(await load(u)));
+}
+
 })();
   </script>
  </body>
