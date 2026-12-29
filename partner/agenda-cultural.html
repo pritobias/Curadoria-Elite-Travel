@@ -1371,6 +1371,21 @@
     $('date').value = today();
     let catalog = null;
     let demoMode = false;
+// Opt-in admin-only real catalog test. No customer quota or payment activation.
+const agendaOwnerPilot=new URLSearchParams(location.search).get('agendaOwnerPilot')==='1';
+let pilotClient=null,pilotBusy=false,pilotCatalog=null,pilotSearched=false;
+async function pilotGetData(){
+ if(!window.supabase){await new Promise((ok,no)=>{const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4';script.onload=ok;script.onerror=no;document.head.append(script)});}
+ if(!pilotClient)pilotClient=window.supabase.createClient("https://lnyoqoezezisakghtmim.supabase.co","sb_publishable_7NB9Y784asZcGohMBz1ePA_ZDYhwEqf");
+ const auth=await pilotClient.auth.getUser();if(auth.error||!auth.data?.user)throw Error('Entre na conta de administradora da Curadoria em outra aba e recarregue.');
+ const admin=await pilotClient.from('cet_admin_users').select('user_id,admin_role,is_active').eq('user_id',auth.data.user.id).maybeSingle();if(admin.error||admin.data?.admin_role!=='owner'||admin.data?.is_active!==true)throw Error('Acesso deste teste restrito à administradora.');
+ const row=await pilotClient.from('cet_agenda_pilot').select('catalog,checked_at').eq('id','paris-rugby-2027-01-09').maybeSingle();if(row.error||!row.data)throw Error('Catálogo privado não disponível.');const c=row.data.catalog;if(!Array.isArray(c?.cities)||!Array.isArray(c?.events)||!c.coverage||!c.cities.some(x=>x.id==='paris'))throw Error('Formato inválido.');
+ return {...c,events:c.events.filter(e=>e.city_id==='paris'&&e.starts_at?.slice(0,10)==='2027-01-09'&&e.price_evidence?.kind==='public_standard_adult'&&e.price_evidence?.session===e.starts_at&&e.price_evidence?.source_url===e.ticket_url&&e.public_general_sale===true&&e.price_amount===e.price_evidence?.price&&e.price_amount>=0&&e.price_currency==='EUR'&&/^https:\/\/billetterie\.stade\.fr\/fr\/acheter\/billet-au-match-grand-public-sf-paris-[a-z0-9-]+\/list$/.test(e.ticket_url))};
+}
+function pilotRender(){const select=$('city').value,date=$('date').value,cat=$('category').value;const results=$('results');results.replaceChildren();$('more').classList.add('agenda-hidden');if(!pilotCatalog||!pilotSearched)return;const items=pilotCatalog.events.filter(e=>e.city_id===select&&e.starts_at.slice(0,10)===date&&(!cat||norm(e.category)===norm(cat)));for(const e of items){const card=make('article','event-card'),placeholder=make('div','','Imagem oficial não autorizada para exibição');placeholder.style.cssText='width:166px;min-height:166px;display:grid;place-items:center;text-align:center;padding:12px;margin:auto;color:#d4af37;background:#191919;border-radius:12px;';card.append(placeholder);const info=make('div','event-info');info.append(make('h3','',e.title));info.append(make('p','event-synopsis',e.description));line(info,'Categoria',e.category+' · '+e.genre);line(info,'Sessão local',new Intl.DateTimeFormat('pt-BR',{timeZone:e.time_zone,dateStyle:'short',timeStyle:'short'}).format(new Date(e.starts_at)));line(info,'Local',e.venue);line(info,'Endereço',e.address);line(info,'Ingressos','A partir de '+new Intl.NumberFormat('pt-BR',{style:'currency',currency:e.price_currency}).format(e.price_amount));const actions=make('div','ticket-actions'),a=make('a','ticket-button','VER INGRESSOS');a.href=e.ticket_url;a.target='_blank';a.rel='noopener noreferrer';actions.append(a);info.append(actions);card.append(info);results.append(card)}setStatus('TESTE PRIVADO — '+items.length+' evento(s) confirmado(s) nesta fonte · cobertura parcial. Sem cobrança e sem reserva.');}
+async function pilotLoad(){try{demoMode=false;$('demoBanner').hidden=true;pilotCatalog=await pilotGetData();catalog=pilotCatalog;populateCities({cities:pilotCatalog.cities.filter(c=>c.id==='paris'),events:[]});$('city').value='paris';$('date').value='2027-01-09';setStatus('TESTE PRIVADO: clique em VER EVENTOS para consultar o catálogo no Supabase.');}catch(e){catalog=null;pilotCatalog=null;$('results').replaceChildren();setStatus('Teste não concluído: '+(e.message||'conexão não confirmada'));}updateSearchAllowance()}
+async function pilotSearch(){if(pilotBusy)return;pilotBusy=true;$('search').disabled=true;try{const chosen=$('city').value,date=$('date').value;if(chosen!=='paris'||date!=='2027-01-09'){setStatus('Este teste está restrito a Paris em 09/01/2027.');return}setStatus('Consultando catálogo privado…');pilotCatalog=await pilotGetData();pilotSearched=true;pilotRender()}catch(e){pilotCatalog=null;pilotSearched=false;$('results').replaceChildren();setStatus('Consulta não confirmada; não significa ausência de eventos. '+(e.message||''))}finally{pilotBusy=false;$('search').disabled=false;updateSearchAllowance()}}
+
 
     // Dados exclusivamente fictícios para testar a interface, sem links de compra.
     // A aplicação usa dados oficiais quando data/agenda-cultural.json estiver disponível.
@@ -1503,6 +1518,7 @@
     }
 
     async function loadCatalog() {
+      if(agendaOwnerPilot)return pilotLoad();
       try {
         const response = await fetch('data/agenda-cultural.json', { cache: 'no-store' });
         if (!response.ok) throw new Error('Base oficial não encontrada');
@@ -1565,6 +1581,7 @@
     }
 
     function updateSearchAllowance() {
+      if(agendaOwnerPilot){$('searchAllowance').textContent='Teste privado da administradora, sem consumo de cota.';$('searchCountdown').hidden=true;$('searchAccessNote').textContent='Não disponível para clientes.';return}
       const saved = readDemoConsultation();
       const allowance = $('searchAllowance');
       const countdown = $('searchCountdown');
@@ -1643,6 +1660,7 @@
     }
 
     $('search').addEventListener('click', () => {
+      if(agendaOwnerPilot){void pilotSearch();return;}
       if (demoMode) {
         const selectedCity = $('city').value;
         catalog = buildDemoCatalog();
@@ -1653,6 +1671,7 @@
     });
 
     $('clear').addEventListener('click', () => {
+      if(agendaOwnerPilot){pilotSearched=false;$('results').replaceChildren();$('city').value='paris';$('date').value='2027-01-09';$('category').value='';setStatus('Consulta limpa; clique VER EVENTOS.');return}
       $('city').value = '';
       $('date').value = today();
       $('category').value = '';
@@ -1662,6 +1681,7 @@
       updateSearchAllowance();
     });
 
+    if(agendaOwnerPilot)$('category').addEventListener('change',pilotRender);
     window.setInterval(updateSearchAllowance, 60000);
     updateSearchAllowance();
     loadCatalog();
