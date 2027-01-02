@@ -1130,7 +1130,7 @@
     }
     .demo-banner[hidden] { display: none; }
   </style>
-  </head>
+  <style>#period-mode-wrap[hidden],#month-wrap[hidden],#dateStartWrap[hidden],#pdfTools[hidden],#range-date-wrap[hidden],#searchAccess[hidden],#demoBanner[hidden]{display:none!important}</style></head>
   <body>
     <header class="site-header">
       <div class="site-header-inner">
@@ -1199,7 +1199,7 @@
         <h2 class="panel-title">
           Consulta de eventos
         </h2>
-        <p class="panel-sub">
+        <p class="panel-sub" id="range-panel-sub">
           Escolha a cidade, a data e a categoria para consultar os eventos disponíveis na base.
         </p>
         <div class="agenda-controls">
@@ -1213,12 +1213,15 @@
               </option>
             </select>
           </div>
-          <div>
+          <div id="period-mode-wrap" hidden><label for="periodMode">Período</label><select id="periodMode"><option value="days">Dias específicos</option><option value="month">Mês inteiro</option></select></div>
+          <div id="month-wrap" hidden><label for="monthChoice">Mês e ano</label><input type="month" id="monthChoice"></div>
+          <div id="dateStartWrap">
             <label for="date">
               Data
             </label>
             <input type="date" id="date">
           </div>
+          <div id="range-date-wrap" hidden><label for="dateEnd">Data final</label><input type="date" id="dateEnd"></div>
           <div>
             <label for="category">
               Categoria
@@ -1272,7 +1275,7 @@
         <div class="agenda-status" id="status" role="status">
           Selecione uma cidade para começar.
         </div>
-        <div class="agenda-grid" id="results">
+        <div id="pdfTools" class="agenda-actions" hidden><button type="button" class="btn" id="pdfExport" disabled>GERAR PRÉVIA PDF DOS SELECIONADOS</button><span id="pdfCount"></span></div><div class="agenda-grid" id="results">
         </div>
         <div id="more" class="agenda-hidden">
           <p>
@@ -1372,6 +1375,7 @@
      {"updated_at":"2026-11-13T12:00:00Z","cities":[{"id":"br-sp-sao-paulo","name":"São Paulo","country":"Brasil"}],"events":[{"id":"identificador-estavel","city_id":"br-sp-sao-paulo","title":"Nome oficial","category":"Teatro","starts_at":"2026-11-20T20:00:00-03:00","ends_at":null,"venue":"Nome do local","address":"Endereço completo","price":"R$ 50,00","image_url":"https://...","ticket_url":"https://.../evento-especifico","sport_type":"futebol (quando aplicável)","ticket_options":[{"label":"Torcida A","url":"https://.../venda-oficial-especifica","verified":true}],"description":"Texto verificado","source":"Site oficial"}]}
      Não exibir eventos incompletos, nem inventar disponibilidade. Este arquivo NÃO faz scraping ou consulta IA: requer alimentador verificado separado. */
     const $ = id => document.getElementById(id);
+    const agendaRangePilot=new URLSearchParams(location.search).get('agendaRangePilot')==='1';
     const today = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };
     $('date').value = today();
     let catalog = null;
@@ -1526,6 +1530,7 @@ async function pilotSearch(){if(pilotBusy)return;pilotBusy=true;$('search').disa
     }
 
     async function loadCatalog() {
+      if(agendaRangePilot)return;
       if(agendaOwnerPilot)return pilotLoad();
       try {
         const response = await fetch('data/agenda-cultural.json', { cache: 'no-store' });
@@ -1668,6 +1673,7 @@ async function pilotSearch(){if(pilotBusy)return;pilotBusy=true;$('search').disa
     }
 
     $('search').addEventListener('click', () => {
+      if(agendaRangePilot)return;
       if(agendaOwnerPilot){void pilotSearch();return;}
       if (demoMode) {
         const selectedCity = $('city').value;
@@ -1679,6 +1685,7 @@ async function pilotSearch(){if(pilotBusy)return;pilotBusy=true;$('search').disa
     });
 
     $('clear').addEventListener('click', () => {
+      if(agendaRangePilot)return;
       if(agendaOwnerPilot){pilotSearched=false;$('results').replaceChildren();$('city').value='paris';$('date').value='2027-01-09';$('category').value='';setStatus('Consulta limpa; clique VER EVENTOS.');return}
       $('city').value = '';
       $('date').value = today();
@@ -1689,10 +1696,60 @@ async function pilotSearch(){if(pilotBusy)return;pilotBusy=true;$('search').disa
       updateSearchAllowance();
     });
 
-    if(agendaOwnerPilot)$('category').addEventListener('change',pilotRender);
-    window.setInterval(updateSearchAllowance, 60000);
-    updateSearchAllowance();
-    loadCatalog();
+    if(!agendaRangePilot){
+      if(agendaOwnerPilot)$('category').addEventListener('change',pilotRender);
+      window.setInterval(updateSearchAllowance, 60000);
+      updateSearchAllowance();
+      loadCatalog();
+    }
   </script>
-  </body>
+  <script>if(agendaRangePilot){(()=>{
+'use strict';
+const $=id=>document.getElementById(id),e=(tag,text,cls)=>{let n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};const options={ny:'Nova York, Nova York, EUA',boston:'Boston, Massachusetts, EUA',chicago:'Chicago, Illinois, EUA',la:'Los Angeles, Califórnia, EUA',miami:'Miami, Flórida, EUA',vegas:'Las Vegas, Nevada, EUA',seattle:'Seattle, Washington, EUA',nashville:'Nashville, Tennessee, EUA',washington:'Washington, Distrito de Columbia, EUA',sanfrancisco:'São Francisco, Califórnia, EUA',orlando:'Orlando, Flórida, EUA',mexico:'Cidade do México, CDMX, México',buenosaires:'Buenos Aires, CABA, Argentina',sp:'São Paulo, SP, Brasil',rio:'Rio de Janeiro, RJ, Brasil',recife:'Recife, Pernambuco, Brasil',salvador:'Salvador, Bahia, Brasil',bh:'Belo Horizonte, Minas Gerais, Brasil',paris:'Paris, Île-de-France, França',barcelona:'Barcelona, Catalunha, Espanha',london:'Londres, Inglaterra, Reino Unido',lisbon:'Lisboa, Portugal',madrid:'Madri, Comunidade de Madri, Espanha'};
+const validDate=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\d$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x+'T00:00:00Z').toISOString().slice(0,10)===x;
+function maxEnd(start){
+ if(!validDate(start))return null;
+ const d=new Date(start+'T00:00:00Z'),day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+1);
+ const last=new Date(d);last.setUTCMonth(last.getUTCMonth()+1,0);d.setUTCDate(Math.min(day,last.getUTCDate()));
+ const result=d.toISOString().slice(0,10);return validDate(result)?result:null;
+}
+const validMonth=(start,end)=>validDate(start)&&validDate(end)&&start<=end&&!!maxEnd(start)&&end<=maxEnd(start);
+
+const monthBounds=m=>{if(typeof m!=='string'||!/^\d{4}-\d{2}$/.test(m))return null;const start=m+'-01';if(!validDate(start))return null;const next=maxEnd(start);if(!next)return null;return{start,end:new Date(Date.parse(next)-86400000).toISOString().slice(0,10)}};
+const periodMode=()=>{const isMonth=$('periodMode').value==='month';$('month-wrap').hidden=!isMonth;$('dateStartWrap').hidden=isMonth;$('range-date-wrap').hidden=isMonth;if(isMonth){const b=monthBounds($('monthChoice').value);if(b){$('date').value=b.start;$('dateEnd').value=b.end}else{$('date').value='';$('dateEnd').value=''}}reset();updateDates();};
+const updateDates=()=>{const start=$('date').value,end=$('dateEnd');end.min=start;end.max=maxEnd(start)||'';if(!validMonth(start,end.value))status('Escolha uma data final dentro de um mês calendário.');};
+const label={shows:'Shows',teatro:'Teatro',musicais:'Musicais',cinema:'Cinema',exposições:'Exposições',esportes:'Esportes',festivais:'Festivais',circo:'Circo',outros:'Outros','bem-estar':'Bem-estar'};
+let result=null,busy=false,selection=new Set(),requests=0,client=null,ready=false;const items=()=>[...(result?.groups??[]),...(result?.exhibition_windows??[])];const fmt=(s,c)=>new Intl.DateTimeFormat('pt-BR',{timeZone:c,hour:'2-digit',minute:'2-digit'}).format(new Date(s));function safe(x){try{const u=new URL(x);return u.protocol==='https:'&&!u.username&&!u.password&&!/(viagogo|stubhub)/i.test(u.hostname)}catch{return false}}const status=t=>$('status').textContent=t;
+function reset(){result=null;selection.clear();$('results').replaceChildren();$('category').value='';$('pdfTools').hidden=true;$('pdfExport').disabled=true;status('Escolha destino e período.');}
+function line(box,key,value){box.append(e('p',key+': '+value));}function link(label,url){const a=e('a',label,'ticket-button');a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;}
+function count(){const n=selection.size;$('pdfCount').textContent=n+' evento(s) selecionado(s)';$('pdfExport').disabled=!n;}
+function render(){if(!result)return;const cat=$('category').value,groups=items().filter(g=>!cat||g.category===cat);$('results').replaceChildren();if(items().length===0){const notice=e('article',null,'event-card');const box=e('div',null,'event-info');box.append(e('h3','A programação do período selecionado ainda pode estar em fase de divulgação.'));box.append(e('p','Recomendamos realizar uma nova consulta no mês da sua viagem, quando as informações sobre os eventos no destino estarão mais atualizadas. Será um prazer ajudá-lo a descobrir as opções disponíveis.'));notice.append(box);$('results').append(notice)}for(const g of groups){const card=e('article',null,'event-card');const thumb=e('div',g.media?.preview_data?'':g.category==='Esportes'?'Escudos oficiais: autorização pendente':'Imagem oficial pendente','demo-placeholder');if(g.image_status==='verified_qa'&&g.media?.license==='CC0'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(g.media?.preview_data??'')){const im=e('img');im.src=g.media.preview_data;im.alt='Obra exposta: '+g.media.title;im.style.cssText='width:166px;height:166px;object-fit:contain;background:#211d18';thumb.append(im)}thumb.style.cssText='width:166px;min-height:166px;display:grid;place-items:center;margin:auto;text-align:center;border:1px solid rgba(212,175,55,.3);border-radius:12px';card.append(thumb);const body=e('div',null,'event-info');body.append(e('h3',g.title));const label=e('label',' Incluir no PDF');const cb=e('input');cb.type='checkbox';cb.dataset.id=g.group_id;cb.checked=selection.has(g.group_id);label.prepend(cb);cb.addEventListener('change',()=>{cb.checked?selection.add(g.group_id):selection.delete(g.group_id);count();});body.append(label);line(body,'Categoria',g.genre&&g.genre!==g.category?g.category+' · '+g.genre:g.category);if(g.competition)line(body,'Campeonato',g.competition);else if(g.category==='Esportes')line(body,'Campeonato','A confirmar pela fonte oficial');if(g.round)line(body,'Fase',g.round);line(body,'Local',g.venue);line(body,'Endereço',g.address);body.append(e('p',g.description,'event-synopsis'));if(g.source_attribution)body.append(e('small',g.source_attribution));if(g.media?.title&&g.image_status==='verified_qa'){const note=e('small','Obra em exposição: '+g.media.title+' · Met Open Access (CC0)');note.style.display='block';body.append(note)}if(g.program_checked_at){const note=e('small','Programação oficial conferida em '+g.program_checked_at.split('-').reverse().join('/')+'; horário e disponibilidade não confirmados.');note.style.display='block';body.append(note)}if(g.kind==='date_only_event'){line(body,'Data',g.event_date.split('-').reverse().join('/'));line(body,'Horário','A confirmar');line(body,'Valor do ingresso','A confirmar');if(safe(g.program_url))body.append(link('CONSULTAR PROGRAMAÇÃO OFICIAL',g.program_url));}if(g.kind==='exhibition_window'){line(body,'Período pesquisado',g.start.split('-').reverse().join('/')+' a '+g.end.split('-').reverse().join('/'));if(g.through)line(body,'Em cartaz até',g.through.split('-').reverse().join('/'));line(body,'Valor do ingresso',g.admission_text);for(const w of g.visitation_windows)line(body,w.date.split('-').reverse().join('/'),w.opens_at.slice(11,16)+'–'+w.closes_at.slice(11,16)+' · horário de visitação, não sessão');if(safe(g.program_url))body.append(link(g.program_checked_at?'CONSULTAR SITE OFICIAL DO MUSEU':g.period_status==='announced_date_range_only'?'CONSULTAR FONTE MUNICIPAL':'VER EXPOSIÇÃO OFICIAL',g.program_url));if(g.ticket_url&&safe(g.ticket_url))body.append(link('CONSULTAR INGRESSO GERAL',g.ticket_url));}for(const s of g.sessions){const row=e('div',null,'ticket-actions');row.style.cssText='margin-top:8px;align-items:center;';let date=s.starts_at.slice(0,10).split('-').reverse().join('/'), price=s.price? 'A partir de '+new Intl.NumberFormat('pt-BR',{style:'currency',currency:s.price.currency}).format(s.price.amount):'Valor não confirmado';if(s.price?.amount===0)price='Gratuito';if(['official_primary_advertised_min','authorized_listing_advertised_min'].includes(s.price?.kind))price+=' · valor anunciado; conferir taxas e modalidade';row.append(e('span',date+' · '+fmt(s.starts_at,s.time_zone)+' · '+price));if(s.sale_status==='general_sale_scheduled'&&s.general_sale_starts_at)row.append(e('span','Venda geral prevista: '+s.general_sale_starts_at.slice(0,10).split('-').reverse().join('/')+' às '+fmt(s.general_sale_starts_at,s.time_zone)+' (horário local)'));else if(s.sale_status==='general_sale_unconfirmed')row.append(e('span','Venda geral não confirmada'));if(s.availability==='sold_out')row.append(e('span','ESGOTADO'));else if(s.ticket_url&&safe(s.ticket_url))row.append(link(s.ticket_link_scope==='event'?'VER INGRESSOS · ESCOLHER SESSÃO':'VER INGRESSOS',s.ticket_url));else if(s.program_url&&safe(s.program_url))row.append(link('VER PROGRAMAÇÃO OFICIAL',s.program_url));body.append(row)}card.append(body);$('results').append(card)}$('pdfTools').hidden=false;count();status(`${groups.length} resultado(s) exibidos de ${items().length}. Cobertura parcial, horário local. A pesquisa esportiva ainda não abrange todos os clubes e campeonatos. Programações futuras podem ainda não ter sido divulgadas. ${Number.isInteger(result.discovery?.pages_expected)&&result.discovery.pages_returned<result.discovery.pages_expected?'Páginas consultadas: '+result.discovery.pages_returned+' de '+result.discovery.pages_expected+'. Há páginas pendentes. ':''}${result.errors?.length?'Há fontes ou registros pendentes de confirmação. ':''}${result.city==='paris'?'Paris: este modo consulta a programação municipal; bilheterias esportivas dos clubes ainda não estão integradas. ':''}${items().length>20?'Há mais de 20 opções: selecione apenas o que quiser no PDF.':''}`);}
+async function verifyOwner(){
+ if(!window.supabase){await new Promise((ok,no)=>{const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4';script.onload=ok;script.onerror=no;document.head.append(script)})}
+ if(!client)client=window.supabase.createClient("https://lnyoqoezezisakghtmim.supabase.co","sb_publishable_7NB9Y784asZcGohMBz1ePA_ZDYhwEqf");
+ const auth=await client.auth.getUser();if(auth.error||!auth.data?.user)throw Error('Entre na conta de administradora da Curadoria e recarregue.');
+ const admin=await client.from('cet_admin_users').select('user_id,admin_role,is_active').eq('user_id',auth.data.user.id).maybeSingle();if(admin.error||admin.data?.admin_role!=='owner'||admin.data?.is_active!==true)throw Error('Acesso restrito à proprietária da Curadoria.');
+ return true;
+}
+async function search(){if(busy||!ready)return;if($('periodMode').value==='month'&&!monthBounds($('monthChoice').value)){status('Escolha um mês e ano válidos.');return}if(!validMonth($('date').value,$('dateEnd').value)){status('O período deve terminar em até um mês calendário da data inicial.');return}busy=true;$('search').disabled=true;const body={city:$('city').value,start:$('date').value,end:$('dateEnd').value};const previous=result;const prevSelection=new Set(selection);
+ try{await verifyOwner()}catch(error){ready=false;reset();status(error.message);busy=false;return}
+ try{status('Pesquisando diretamente nas fontes oficiais…');requests++;const r=await client.functions.invoke('cet-agenda-research-pilot',{body});
+ if(r.error||r.data?.fresh!==true||r.data?.qa_only!==true||r.data.coverage!=='partial'||r.data.city!==body.city||r.data.start!==body.start||r.data.end!==body.end||!Array.isArray(r.data.groups)||!Array.isArray(r.data.exhibition_windows))throw Error('Consulta não confirmada.');
+ result=r.data;selection.clear();$('category').replaceChildren(e('option','Todas as categorias'));$('category').firstChild.value='';for(const c of [...new Set(items().map(g=>g.category))].sort()){const o=e('option',c);o.value=c;$('category').append(o)}render();}catch(error){
+ // Only recover an earlier result for the exact same query; no misleading old city/date.
+ if(previous&&previous.city===body.city&&previous.start===body.start&&previous.end===body.end){result=previous;selection=prevSelection;render();status('Pesquisa atual não confirmada. Exibindo consulta anterior: '+previous.checked_at+'; não é dado novo.')}
+ else{reset();status('Pesquisa não confirmada. Isso não significa ausência de eventos.')}
+ }finally{busy=false;$('search').disabled=!ready}}
+async function printSelected(){if(!result||!selection.size||!ready)return;const w=window.open('','_blank');if(!w){status('Permita a abertura da prévia do PDF no navegador.');return;}try{await verifyOwner()}catch(error){w.close();ready=false;reset();$('search').disabled=true;status(error.message);return;}const doc=w.document,main=doc.createElement('main');doc.title='Agenda Cultural · prévia Partner';let css=doc.createElement('style');css.textContent='body{font:14px Arial;color:#131313;padding:28px}h1{font-size:25px}article{break-inside:avoid;border-top:1px solid #bb9650;padding:12px 0}p{margin:7px 0}small{display:block;margin-top:25px}a{word-break:break-all}';doc.head.append(css);const put=(p,t,v)=>{let n=doc.createElement(t);n.textContent=v;p.append(n);return n};put(main,'h1','Curadoria Elite Travel · Agenda Cultural');put(main,'p','PRÉVIA PRIVADA DA PROPRIETÁRIA — não representa material comercial nem acesso B2B liberado.');put(main,'p',options[result.city]+' · '+result.start+' a '+result.end);for(const g of items().filter(x=>selection.has(x.group_id))){let box=put(main,'article','');put(box,'h2',g.title);if(g.image_status==='verified_qa'&&g.media?.license==='CC0'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(g.media?.preview_data??'')){const im=doc.createElement('img');im.src=g.media.preview_data;im.alt='Obra exposta: '+g.media.title;im.style.cssText='width:130px;height:110px;object-fit:contain;float:right;margin-left:12px';box.append(im);put(box,'p','Obra exposta: '+g.media.title+' · Met Open Access (CC0)')}put(box,'p',g.category+' · '+g.venue+' · '+g.address);if(g.program_checked_at)put(box,'p','Programação conferida em '+g.program_checked_at.split('-').reverse().join('/')+'; horário e disponibilidade não confirmados.');if(g.competition)put(box,'p','Campeonato: '+g.competition);else if(g.category==='Esportes')put(box,'p','Campeonato: a confirmar pela fonte oficial');if(g.round)put(box,'p','Fase: '+g.round);if(g.kind==='date_only_event'){put(box,'p',g.event_date.split('-').reverse().join('/')+' · Horário a confirmar · Valor a confirmar');if(safe(g.program_url)){let a=put(box,'a','Consultar programação oficial');a.href=g.program_url;a.target='_blank';a.rel='noopener noreferrer'}}if(g.kind==='exhibition_window'){put(box,'p',g.admission_text);for(const v of g.visitation_windows)put(box,'p',v.date+' · '+v.opens_at.slice(11,16)+'–'+v.closes_at.slice(11,16)+' (visitação)');if(safe(g.program_url)){let a=put(box,'a','Consultar exposição oficial');a.href=g.program_url;}}for(const s of g.sessions){put(box,'p',s.starts_at.slice(0,10)+' · '+fmt(s.starts_at,s.time_zone)+' · '+(s.price?new Intl.NumberFormat('pt-BR',{style:'currency',currency:s.price.currency}).format(s.price.amount):'Valor não confirmado'));if(s.sale_status==='general_sale_scheduled'&&s.general_sale_starts_at)put(box,'p','Venda geral prevista: '+s.general_sale_starts_at.slice(0,10).split('-').reverse().join('/')+' às '+fmt(s.general_sale_starts_at,s.time_zone)+' (horário local)');else if(s.sale_status==='general_sale_unconfirmed')put(box,'p','Venda geral não confirmada');const url=s.ticket_url||s.program_url;if(url&&safe(url)){let a=put(box,'a','Consultar fonte oficial');a.href=url;a.target='_blank';a.rel='noopener noreferrer'}}}put(main,'small','Os eventos apresentados correspondem à programação identificada nas fontes consultadas em '+result.checked_at+'. Horários, valores e disponibilidade de ingressos estão sujeitos a alterações. Este documento é exclusivamente informativo e não representa compra, reserva ou garantia de ingresso. Consulte a bilheteria oficial para confirmar as informações e adquirir ingressos.');doc.body.append(main);w.focus();w.print()}
+async function init(){
+$('search').disabled=true;$('clear').disabled=true;$('pdfTools').hidden=true;$('searchAccess').hidden=true;status('Verificando acesso privado…');
+try{await verifyOwner();ready=true}catch(error){status(error.message);return}
+$('range-date-wrap').hidden=false;$('period-mode-wrap').hidden=false;$('range-panel-sub').textContent='Pesquisa privada da proprietária: selecione destino e período de até um mês calendário. As categorias são filtros dos resultados, sem nova consulta.';
+$('city').replaceChildren();for(const [k,v] of Object.entries(options)){const o=e('option',v);o.value=k;$('city').append(o)}
+const d=new Date(),date=d.toISOString().slice(0,10);$('date').value=date;$('dateEnd').value=date;$('monthChoice').value=date.slice(0,7);$('demoBanner').hidden=false;$('demoBanner').textContent='TESTE PRIVADO DA PROPRIETÁRIA · Pesquisa parcial nas fontes ao vivo · sem reserva, cobrança ou acesso comercial';
+$('periodMode').onchange=periodMode;$('monthChoice').oninput=periodMode;$('monthChoice').onchange=periodMode;$('search').onclick=search;$('clear').onclick=reset;$('category').onchange=render;$('pdfExport').onclick=printSelected;for(const id of ['city','date','dateEnd'])$(id).onchange=()=>{reset();updateDates()};reset();updateDates();$('search').disabled=false;$('clear').disabled=false;
+}void init();window.qaState=()=>({requests,groups:items().length,selected:selection.size,ready});
+
+})();}</script>
+</body>
 </html>
