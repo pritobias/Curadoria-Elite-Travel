@@ -3086,6 +3086,66 @@ if(new URLSearchParams(location.search).get('editorialReviewPreview')==='1'){
 }
 
 
+// Pesquisa de proprietário V3: somente prévia opt-in; não grava projeto, modelo, material ou histórico.
+if(new URLSearchParams(location.search).get('editorialPrivateV3')==='1'){
+ const root=document.querySelector('#view-library');
+ const panel=document.createElement('section');panel.id='private-v3-panel';panel.className='panel';
+ const N=(tag,t,cls)=>{const e=document.createElement(tag);if(t!==undefined)e.textContent=String(t);if(cls)e.className=cls;return e};
+ const btn=(label,id)=>{const e=N('button',label,'btn gold');e.type='button';e.id=id;return e};
+ const h=N('h2','Pesquisa privada · Editorial');const info=N('p','TESTE DE ADMINISTRADORA · não grava nem publica materiais. Roma (novo) e Recife (revisão original).');
+ const a=btn('Novo destino — Roma','private-v3-new'),b=btn('Revisar destino — Recife','private-v3-review');
+ const st=N('p','Escolha uma consulta.');st.id='private-v3-status';st.setAttribute('role','status');
+ const output=N('div');output.id='private-v3-output';const dlg=N('dialog');dlg.id='private-v3-dialog';const close=btn('Fechar prévia','private-v3-close');close.onclick=()=>dlg.close();const dlgStatus=N('p');dlgStatus.id='private-v3-dlg-status';dlg.append(close,dlgStatus,output);panel.append(h,info,a,b,st,dlg);root.prepend(panel);const openResults=()=>{dlgStatus.textContent=st.textContent;if(!dlg.open)dlg.showModal()};
+ const style=N('style');style.textContent='#private-v3-panel{padding:16px;border:2px solid #b59045;background:white;color:#191919}#private-v3-panel button{margin:4px}#private-v3-panel dialog{width:min(95vw,1120px);max-height:90vh;overflow:auto;border:1px solid #b59045;border-radius:9px;padding:18px;background:white;color:#191919}#private-v3-panel dialog::backdrop{background:#0008}#private-v3-panel .private-v3-sheets{display:grid;gap:14px;justify-items:center;overflow:auto}#private-v3-panel .private-v3-sheets>div{flex-shrink:0}#private-v3-panel .private-v3-sheets .sheet{margin:0;position:relative;transform:none}#private-v3-panel .private-v3-sheets .tourism-attractions .attractions-list{grid-template-rows:repeat(3,minmax(0,1fr))}#private-v3-panel .private-v3-sheets .attraction-item{grid-template-columns:minmax(0,47%) minmax(0,53%);overflow:hidden;min-height:0}#private-v3-panel .private-v3-sheets .attraction-photo,#private-v3-panel .private-v3-sheets .attraction-photo-pending{position:absolute;inset:0 auto 0 0;width:47%;height:100%;object-fit:cover;object-position:center 65%}#private-v3-panel .private-v3-sheets .attraction-name{left:23.5%;transform:translateX(-50%);max-width:43%;width:max-content;box-sizing:border-box}#private-v3-panel .private-v3-sheets .attraction-info{grid-column:2;min-width:0;min-height:0;overflow:hidden;padding:12px 15px 9px 18px}#private-v3-panel .private-v3-sheets .attraction-description{overflow-wrap:break-word;flex:0 1 auto;min-height:0;max-height:none}#private-v3-panel .private-v3-sheets .attraction-meta{flex:0 0 auto;overflow-wrap:anywhere}#private-v3-panel .private-v3-sheets .attraction-value,#private-v3-panel .private-v3-sheets .attraction-info strong{color:#161616}#private-v3-panel .private-v3-sheets .attraction-meta .attraction-value:last-child{font-weight:700}#private-v3-panel .private-v3-review-grid{display:grid;grid-template-columns:minmax(280px,1fr) minmax(280px,1fr);gap:12px}#private-v3-panel article{padding:8px;border-bottom:1px solid #d6d6d6}#private-v3-panel .private-review-original{position:sticky;top:10px;align-self:start}#private-v3-panel iframe{width:100%;height:720px;border:1px solid #dedede}@media(max-width:850px){#private-v3-panel .private-v3-review-grid{grid-template-columns:1fr}#private-v3-panel .private-review-original{position:static}}';document.head.append(style);
+ const knownFields={endereco:'Endereço',site:'Site oficial',entrada:'Entrada',situacao:'Situação'};
+ const safeLink=(url,label)=>{try{const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password||u.port)return null;const l=N('a',label);l.href=u.href;l.target='_blank';l.rel='noopener noreferrer';return l}catch{return null}};
+ const evidenceLinks=(where,sources)=>{for(const s of [...new Set(sources||[])]){const l=safeLink(s,'Fonte oficial');if(l)where.append(l,N('br'))}};
+ let busy=false;
+ async function call(body){
+  await requireEditorialOwner();const res=await editorialDb.functions.invoke('cet-editorial-research',{body});
+  if(res.error){let v;try{v=await res.error.context?.json()}catch{};if(v?.tariff_quality){const err=Error(v.error);err.quality=v.tariff_quality;throw err}throw Error('Consulta não confirmada. Verifique a sessão administrativa e repita.')}
+  return res.data;
+ }
+ const act=async(fn)=>{if(busy)return;busy=true;panel.querySelectorAll('button').forEach(x=>x.disabled=true);try{await fn()}catch(e){st.textContent=e.message;if(e.quality){output.replaceChildren(N('p','Tarifas validadas: '+e.quality.verified+' de 12. Nenhum material gerado.'));for(const o of e.quality.omitted||[])output.append(N('p',o.name+': '+o.reason));openResults()}}finally{busy=false;panel.querySelectorAll('button').forEach(x=>x.disabled=false)}};
+ const freshPhoto=x=>typeof x?.data==='string'&&/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(x.data)&&x.data.length<750000&&x.publication_ready===false&&x.captured_previously===false&&String(x.rights_status).startsWith('pending_')?x.data:'';
+ function buildSheets(d){
+  // Reutiliza o mesmo renderizador aprovado; projeto efêmero em memória por uma única operação síncrona.
+  // Nunca chama save(), não insere em acervo, não mostra editor ou exportadores de produção.
+  const old={projects,activeId,activeModel,page,selected,section,pdfUrl,mini:$('pageList').innerHTML};
+  const q=create('Roma','Itália','Atrações Turísticas','2027');q.id='cet-private-v3-preview';q.region='Lazio';q.destinationKey=d.destination;
+  d.items.forEach((v,i)=>Object.assign(q.entries[i],{name:v.name,description:v.description||'Descrição em revisão',address:v.address,site:new URL(v.site).hostname.replace(/^www\./,''),ticket:v.ticket,photo:freshPhoto(v.photo)}));
+  const grid=N('div',undefined,'private-v3-sheets');
+  try{projects=[q];activeId=q.id;activeModel=null;selected=0;section='editor';pdfUrl=null;for(let p=5;p<=8;p++){page=p;render();const sheet=$('sheetContainer').querySelector('.sheet')?.cloneNode(true);if(!sheet)throw Error('Modelo de atração não encontrado');grid.append(sheet)}}finally{projects=old.projects;activeId=old.activeId;activeModel=old.activeModel;selected=old.selected;section=old.section;pdfUrl=old.pdfUrl;page=old.page;render();$('pageList').innerHTML=old.mini}
+  return grid;
+ }
+ a.onclick=()=>act(async()=>{output.replaceChildren();st.textContent='Pesquisando atrações e tarifas oficiais…';const d=await call({mode:'novo',destination:'Roma, Lazio, Itália',category:'atracoes-turisticas'});
+  if(d?.mode!=='novo'||d.research_kind!=='live_sources'||d.photo_policy!=='fresh_candidates_only'||d.publication_ready!==false||d.tariff_quality?.ready!==true||d.tariff_quality.verified!==12||d.items?.length!==12||d.items.filter(i=>i.group==='p').length!==8||!d.items.every(i=>i.ticket&&i.tariff_evidence?.public_adult===true&&i.tariff_evidence.status==='verified'&&safeLink(i.site,'site')))throw Error('Resposta incompleta; nenhum material gerado.');
+  st.textContent='12 de 12 tarifas confirmadas · 8 tradicionais + 4 alternativas. Prévia privada, não publicável.';
+  output.append(N('p','Consulta atual. Fotos nesta consulta: '+d.items.filter(i=>freshPhoto(i.photo)).length+' de 12; toda imagem exige autorização de uso. A capa e as outras páginas seguem em revisão.'));
+  for(const s of d.tariff_quality.substitutions||[])output.append(N('p',s.removed+' → '+s.selected+' · '+s.reason));
+  output.append(buildSheets(d));
+  const list=N('details');list.append(N('summary','Fontes oficiais das tarifas'));for(const i of d.items){const row=N('article');row.append(N('strong',i.name),N('p',i.ticket));evidenceLinks(row,i.tariff_evidence.sources);list.append(row)}output.append(list);openResults();
+ });
+ const sourceDesign='DAG--gVaHsA';
+ function reviewField(r){const row=N('article');const exact=r.status==='confirmado'&&r.before!==null&&r.current!==null&&String(r.before).trim()===String(r.current).trim()&&Boolean(r.source);
+  const state=exact?'SEM ALTERAÇÃO · CONFERIDO':r.status==='mudou'?'PROPOSTA':r.status==='conflito'?'DIVERGÊNCIA':r.status==='confirmado'?'EVIDÊNCIA · CONFERIR PROPOSTA':'PENDENTE';
+  row.append(N('strong',knownFields[r.field]+' · '+state),N('p','Original: '+(r.before??'Não informado no original')),N('p','Atual: '+(r.current??'Pendente')),N('small',r.reason||''));
+  evidenceLinks(row,r.source?[r.source]:[]);
+  if(!exact){const j=btn('Investigar novamente','');j.onclick=()=>act(async()=>{st.textContent='Nova investigação oficial em andamento…';const x=await call({mode:'investigar',source_design:sourceDesign,attraction_id:r.attraction_id,field:r.field});
+    if(x?.mode!=='investigar'||x.source_design!==sourceDesign||x.attraction_id!==r.attraction_id||x.field!==r.field||x.source_unchanged!==true)throw Error('Investigação não confirmada.');
+    row.replaceWith(reviewField(x));st.textContent='Investigação concluída. Original preservado; sem gravação.';dlgStatus.textContent=st.textContent});row.append(j)}
+  return row;
+ }
+ b.onclick=()=>act(async()=>{output.replaceChildren();st.textContent='Revisando as 12 atrações do Recife original…';const d=await call({mode:'revisar',destination:'Recife, Pernambuco, Brasil',category:'atracoes-turisticas',source_design:sourceDesign});
+  if(d?.mode!=='revisar'||d.source_design!==sourceDesign||d.original_count!==12||d.page_count!==11||d.source_unchanged!==true||d.results?.length!==48||new Set(d.results.map(x=>x.attraction_id+':'+x.field)).size!==48)throw Error('Revisão incompleta; original preservado.');
+  const grid=N('div',undefined,'private-v3-review-grid'),l=N('div',undefined,'private-review-original'),r=N('div');l.append(N('h3','Original Recife 2026'));const canva=safeLink('https://www.canva.com/d/2HLZx19oAhd8b7G','Abrir original no Canva');l.append(canva);
+  // Original do acervo, somente leitura; não selecionar uma edição ou cidade ambígua.
+  const exact=libraryRows.filter(x=>String(x.year)==='2026'&&String(x.category).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()==='atracoes turisticas'&&/^Recife(?:,|$)/i.test(String(x.city_label)));
+  if(exact.length===1&&libraryUrl(exact[0].pdf_url)){const fr=N('iframe');fr.title='PDF original Recife 2026';fr.src=libraryUrl(exact[0].pdf_url);l.append(fr)}else l.append(N('p','PDF original também disponível pelo link acima. Não selecionamos outro material.'));
+  r.append(N('h3','O que mudou ou está pendente'));for(let id=1;id<=12;id++){const fields=d.results.filter(x=>x.attraction_id===id);if(fields.length!==4)throw Error('Campos incompletos');r.append(N('h4',id+'. '+fields[0].attraction_name));for(const field of fields)r.append(reviewField(field))}grid.append(l,r);output.append(grid);st.textContent='48 campos revisados · 12 atrações originais intactas. Decisões ainda não aplicadas.';openResults();
+ });
+}
+
 })();
   </script>
  </body>
